@@ -44,7 +44,9 @@ export function saveFile(data, name, type) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 10000)
 }
+// Older saved clips only include the handler. Keep their shot-level fallback.
 export function shotOffense(frames) {
+  if (frames.some(f => Object.hasOwn(f,'offense'))) return
   const votes = new Map()
   for (const f of frames) {
     if (!votes.has(f.shot)) votes.set(f.shot, [0,0])

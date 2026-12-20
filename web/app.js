@@ -8,6 +8,8 @@ let doc, original, selected, index = -1, url, key, previous = [], busy = false
 let animation, loading = false
 
 function inspect(frame) {
+  $('offense').options[0].textContent = frame.offense == null ? 'Auto · Unknown' :
+    frame.offense === 0 ? 'Auto · Light' : 'Auto · Dark'
   const ids = frame.players.map(p=>p.id).sort((a,b)=>a-b)
   if (!ids.includes(selected)) selected = frame.handler ?? ids[0]
   options($('player'),ids,selected,ids.length ? null : 'No tracks')

@@ -15,7 +15,14 @@ def _team_centers(players):
     samples = np.array([p['color'] for p in players], dtype=float)
     if len(samples) < 2 or samples.std(axis=0).max() < 4:
         return np.repeat(samples.mean(axis=0, keepdims=True), 2, axis=0)
-    centers, _ = kmeans2(samples, 2, minit='++', seed=2, iter=20)
+    centers, labels = kmeans2(samples, 2, minit='++', seed=2, iter=20)
+    # Bright floor pixels can form a small cluster while two dark uniforms
+    # collapse into one. Retry with greater weight on hue differences.
+    if len(samples) >= 40 and min(labels.mean(),1-labels.mean()) < .25:
+        chroma = samples - samples.mean(axis=1, keepdims=True)
+        _, retry = kmeans2(samples + .8*chroma, 2, minit='++', seed=2, iter=20)
+        if .3 <= retry.mean() <= .7:
+            centers = np.array([np.median(samples[retry==i],axis=0) for i in (0,1)])
     return centers[np.argsort(-centers.mean(axis=1))]
 
 

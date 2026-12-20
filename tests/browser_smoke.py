@@ -122,3 +122,16 @@ def test_unmapped_clip_has_no_invented_positions(browser_page):
     expect(page.locator("#markers [data-id]")).to_have_count(0)
     expect(page.locator("#handler")).to_be_disabled()
     expect(page.locator("#events")).to_contain_text("No suggested actions")
+
+
+def test_automatic_offense_changes_within_one_shot(browser_page):
+    page = browser_page
+    frames = [dict(t=i/8, shot=0, players=[dict(id=1, team=0, xy=[24,20])],
+                   matrix=None, mapping="unknown", offense=i) for i in range(2)]
+    page.route("**/api/sample/tracks.json", lambda route: route.fulfill(json={"frames":frames, "events":[]}))
+    page.reload()
+    expect(page.locator("#offense option").first).to_have_text("Auto · Light")
+    expect(page.locator("#markers [data-id='1'] circle[fill='#145fcb']")).to_have_count(1)
+    page.locator("#next").click()
+    expect(page.locator("#offense option").first).to_have_text("Auto · Dark")
+    expect(page.locator("#markers [data-id='1'] path[stroke='#bc302e']")).to_have_count(1)

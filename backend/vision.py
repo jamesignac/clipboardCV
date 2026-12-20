@@ -8,7 +8,7 @@ import numpy as np
 cv2.setNumThreads(1)
 
 from . import court
-from .detector import MODELS, session, detect
+from .detector import MODELS, CUDA, session, detect
 from .tracking import track
 
 FPS = 8
@@ -43,6 +43,31 @@ def jersey(frame, box):
     return np.median(patch.reshape(-1,3),0) if patch.size else np.zeros(3)
 
 
+def scene_change(previous, current):
+    # Pans can defeat optical flow without significantly changing the scene.
+    if cv2.absdiff(previous,current).mean() <= 31:
+        return False
+    a,b = [cv2.calcHist([im],[0],None,[32],[0,256]) for im in (previous,current)]
+    return cv2.compareHist(a,b,cv2.HISTCMP_BHATTACHARYYA) > .10
+
+
+def recover_ball(net, image, balls):
+    """Retry uncertain wide frames on two overlapping square crops on GPU."""
+    h,w = image.shape[:2]
+    if (w <= h or w > 2*h or any(b[2] >= .55 for b in balls)
+            or CUDA not in net.get_providers()):
+        return balls
+    extra = []
+    for left in (0,w-h):
+        for kind, (a,b,c,d), confidence in detect(net,image[:,left:left+h]):
+            if kind=='ball' and confidence >= .55 and (c-a)*h < .09*w and d-b < .16:
+                extra.append([float((left+(a+c)*h/2)/w), float((b+d)/2), confidence])
+    if not extra:
+        return balls
+    best = max(extra,key=lambda p:p[2])
+    return [best] + [b for b in balls if dist(b[:2],best[:2]) > .02]
+
+
 def extract(video, progress):
     cap = cv2.VideoCapture(str(video))
     total = max(1, int(cap.get(cv2.CAP_PROP_FRAME_COUNT)))
@@ -61,7 +86,7 @@ def extract(video, progress):
             small = cv2.resize(im,(640,360))
             gray = cv2.cvtColor(small,cv2.COLOR_BGR2GRAY)
             m = court.motion(prev,gray,frames[-1]['players'] if frames else [])
-            if prev is not None and m is None and cv2.absdiff(gray,prev).mean()>31:
+            if prev is not None and m is None and scene_change(prev,gray):
                 shot += 1
                 last_h = None
             if m is None and prev is not None and cv2.absdiff(gray,prev).mean()<4:
@@ -87,7 +112,7 @@ def extract(video, progress):
                     players.append(dict(box=box.tolist(),color=jersey(im,box),score=score))
             # Keep extra candidates until association so a weak match can
             # outlive a stronger duplicate or official.
-            f = dict(t=n/24, shot=shot, players=players[:20], balls=balls,
+            f = dict(t=n/24, shot=shot, players=players[:20], balls=recover_ball(detector,im,balls),
                      motion=None if m is None else m.tolist(), mapping=mapping if h is not None else 'unknown')
             court.locate(f,h)
             frames.append(f)

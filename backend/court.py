@@ -2,8 +2,10 @@
 import cv2
 import numpy as np
 
+# The straight corner line meets the arc 22 ft laterally from the hoop.
+ARC_X = 5.25 + (23.75**2 - 22**2)**.5
 LEFT = [(0,0),(0,3),(0,17),(0,33),(0,47),(0,50),(5.25,25),
-        (9.17,3),(9.17,47),(19,17),(19,25),(19,33),(28,0),(29,25),(28,50)]
+        (ARC_X,3),(ARC_X,47),(19,17),(19,25),(19,33),(28,0),(29,25),(28,50)]
 POINTS = np.float32(LEFT + [(47,0),(47,25),(47,50)] + [(94-x,y) for x,y in LEFT[12:]] +
                     [(94-x,y) for x,y in LEFT[9:12]] + [(94-x,y) for x,y in LEFT[7:9]] +
                     [(88.75,25)] + [(94-x,y) for x,y in LEFT[:6]])

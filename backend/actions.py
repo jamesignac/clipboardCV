@@ -5,16 +5,23 @@ from math import dist
 import json
 from pathlib import Path
 from .tactics import context, drives, screens, margin, models, peaks
+from .possession import assign
 
 
 def infer(frames, offense=None, basket=None):
+    """Annotate automatic attacking teams and return events in playback order."""
     params = Path(__file__).resolve().parents[1] / "models/exchange.json"
     # Fitted on known exchanges and checked on full validation sequences.
     threshold = json.loads(params.read_text())['handoff_feet'] if params.exists() else 7.
     output=[]
-    for _,seq in groupby(frames,key=lambda f:f['shot']):
+    if offense is None:
+        assign(frames)
+    def segment(f):
+        return f['shot'], offense if offense is not None else f.get('offense')
+
+    for (_, active),seq in groupby(frames,key=segment):
         fs=list(seq)
-        ctx = context(fs, offense, basket)
+        ctx = context(fs, active, basket)
         pos, team, hands, attacking, rim = ctx
         times=[f['t'] for f in fs]
         last={}
