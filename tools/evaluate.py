@@ -1,4 +1,5 @@
 """Evaluate action rules given SkillCorner tracking and touches, not detector output."""
+import argparse
 import gzip
 import json
 from collections import defaultdict
@@ -8,7 +9,19 @@ from scipy.optimize import linear_sum_assignment
 
 from backend.actions import infer
 from tools.actions import skill, transfers
-from tools.fetch import DATA, GAMES
+from tools.fetch import DATA, GAMES, TEST, VALIDATION
+
+
+def aggregate(reports):
+    results = {}
+    for kind in ('pass', 'handoff', 'screen', 'drive'):
+        n, m, hits, actors = (sum(r[kind][k] for r in reports)
+                              for k in ('labels', 'predictions', 'matched', 'with_actors'))
+        results[kind] = dict(labels=n, predictions=m, matched=hits, with_actors=actors,
+                             precision=round(hits/max(m, 1), 3), recall=round(hits/max(n, 1), 3),
+                             f1=round(2*hits/max(m+n, 1), 3),
+                             actor_f1=round(2*actors/max(m+n, 1), 3))
+    return results
 
 
 def score(predictions, targets):
@@ -33,12 +46,11 @@ def score(predictions, targets):
                 if errors[i, j] <= .5:
                     hits += 1
                     actors += a[i]['actors'] == b[j]['actors']
-        results[kind] = dict(labels=n, predictions=m, matched=hits, with_actors=actors,
-                             precision=round(hits/max(m, 1), 3), recall=round(hits/max(n, 1), 3))
-    return results
+        results[kind] = dict(labels=n, predictions=m, matched=hits, with_actors=actors)
+    return aggregate([results])
 
 
-def evaluate(game):
+def load_game(game):
     data = json.loads((DATA / f'{game}.json').read_text())
     chances = {c['id']:c for c in data['chances'] if c['usable']}
     touches = defaultdict(list)
@@ -68,17 +80,31 @@ def evaluate(game):
                 handler = next((t['playerId'] for t in touches[key]
                                 if t['startFrame'] <= i <= t['endFrame']), None)
                 sequences[key].append(dict(t=i/25, shot=0, players=players, handler=handler))
-    predictions = [dict(event, chance=key) for key, frames in sequences.items()
-                   for event in infer(frames, offense=0)]
     labels = list(skill(game))
     targets = transfers(labels) + [e for e in labels if e['kind'] in ('screen', 'drive')]
     targets = [dict(e, start=e['start']/25) for e in targets if e['chance'] in chances]
-    return dict(game=game, usable_chances=len(chances), sampled_chances=len(sequences),
+    return sequences, targets, len(chances)
+
+
+def evaluate(game):
+    sequences, targets, count = load_game(game)
+    predictions = [dict(event, chance=key) for key, frames in sequences.items()
+                   for event in infer(frames, offense=0)]
+    return dict(game=game, usable_chances=count, sampled_chances=len(sequences),
                 cuts_without_reference=sum(p['kind']=='cut' for p in predictions),
                 events=score(predictions, targets))
 
 
 if __name__ == '__main__':
-    report = json.dumps(evaluate(GAMES[-1]), indent=2)
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--split', choices=['original', 'validation', 'test'], default='original')
+    split = parser.parse_args().split
+    if split == 'original':
+        result = evaluate(GAMES[-1])
+    else:
+        games = [evaluate(g) for g in (TEST if split == 'test' else VALIDATION)]
+        result = dict(games=games, events=aggregate([g['events'] for g in games]))
+    report = json.dumps(result, indent=2)
     print(report)
-    (DATA / 'action-evaluation.json').write_text(report+'\n')
+    suffix = '' if split == 'original' else '-'+split
+    (DATA / f'action-evaluation{suffix}.json').write_text(report+'\n')

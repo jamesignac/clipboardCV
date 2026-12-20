@@ -9,7 +9,7 @@ def sequence(handlers, gap=12):
         dict(id=3, xy=[23,26], team=1)]) for i,h in enumerate(handlers)]
 
 
-@pytest.mark.parametrize("gap, kind", [(3, "handoff"), (12, "pass")])
+@pytest.mark.parametrize("gap, kind", [(3, "handoff"), (7, "handoff"), (7.1, "pass"), (12, "pass")])
 def test_transfer_needs_evidence_on_both_ends(gap, kind):
     frames = sequence([1,1,None,2,2], gap)
     assert [e['kind'] for e in infer(frames)] == [kind]
