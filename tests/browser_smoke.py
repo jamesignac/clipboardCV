@@ -1,0 +1,124 @@
+"""Run with pytest tests/browser_smoke.py after tools.sample and installing Playwright + Chrome."""
+import json
+import socket
+import threading
+import time
+from pathlib import Path
+
+import pytest
+import uvicorn
+from playwright.sync_api import sync_playwright, expect
+
+from backend.main import app
+
+
+@pytest.fixture
+def browser_page():
+    errors = []
+    with socket.socket() as sock, sync_playwright() as playwright:
+        sock.bind(("127.0.0.1", 0))
+        server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+        thread = threading.Thread(target=server.run, kwargs={"sockets":[sock]}, daemon=True)
+        thread.start()
+        try:
+            browser = playwright.chromium.launch(channel="chrome", headless=True)
+            page = browser.new_page(viewport={"width":1440, "height":960})
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on("console", lambda msg: errors.append(msg.text) if msg.type=="error" else None)
+            for _ in range(100):
+                if server.started:
+                    break
+                time.sleep(.05)
+            page.goto(f"http://127.0.0.1:{sock.getsockname()[1]}/")
+            yield page
+            browser.close()
+            assert not errors, errors
+        finally:
+            server.should_exit = True
+            thread.join(timeout=10)
+
+
+def test_replay_and_export(browser_page, tmp_path):
+    page = browser_page
+    expect(page.locator("#play")).to_be_enabled(timeout=5000)
+    page.locator("#play").click()
+    page.wait_for_function("document.querySelector('video').currentTime > 0.3")
+    page.locator("#play").click()
+    page.locator("#events .jump").first.click()
+    expect(page.locator("#markers [data-id]")).to_have_count(10)
+    page.locator("#events .edit").first.click()
+    page.locator("#kind").select_option("screen")
+    page.locator("#save-event").click()
+    page.reload()
+    expect(page.locator("#events .jump").first).to_contain_text("Screen")
+    page.locator("#export").click()
+    with page.expect_download() as download:
+        page.locator("#json-export").click()
+    path = tmp_path / "result.json"
+    download.value.save_as(path)
+    doc = json.loads(path.read_text())
+    assert doc["events"][0]["kind"] == "screen"
+    assert doc["frames"] and doc["events"][0]["source"] == "manual"
+    for width in (320, 768, 1024, 1440):
+        page.set_viewport_size({"width":width,"height":860})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_corrections_and_recalibration(browser_page):
+    page = browser_page
+    expect(page.locator("#play")).to_be_enabled()
+    page.locator("#handler").select_option("1")
+    expect(page.locator("#evidence")).to_have_text("Manually corrected")
+    page.locator("#player").select_option("1")
+    page.locator("#team").select_option("1")
+    expect(page.locator("#labels-layer [data-id='1']")).to_have_class("pip def active has")
+    page.locator("#other").select_option("4")
+    page.locator("#swap").click()
+    expect(page.locator("#handler")).to_have_value("4")
+    expect(page.locator("#team")).to_have_value("1")
+    page.locator("#undo").click()
+    expect(page.locator("#handler")).to_have_value("1")
+    page.locator("#calibrate").click()
+    for x,y in [(.15,.2),(.85,.2),(.85,.82),(.15,.82)]:
+        for name in ["#photo canvas","#floor svg"]:
+            box = page.locator(name).bounding_box()
+            page.mouse.click(box["x"]+x*box["width"],box["y"]+y*box["height"])
+    page.locator("#apply").click()
+    expect(page.locator("#calibration")).not_to_be_visible()
+    page.locator("#export").click()
+    with page.expect_download() as download:
+        page.locator("#json-export").click()
+    data = json.loads(download.value.path().read_text())
+    assert data["frames"][0]["mapping"] == "manual"
+    assert data["frames"][0]["handler"] == 1
+    page.locator("#export").click()
+    with page.expect_download() as download:
+        page.locator("#svg-export").click()
+    assert 'id="markers"' in download.value.path().read_text(encoding="utf-8")
+
+
+def test_upload_in_chrome(browser_page):
+    page = browser_page
+    expect(page.locator("#play")).to_be_enabled()
+    page.locator("#handler").select_option("1")
+    expect(page.locator("#evidence")).to_have_text("Manually corrected")
+    page.locator("#file").set_input_files(Path("data/test.mp4").resolve())
+    expect(page.locator("#context")).to_have_text("Uploaded clip", timeout=120000)
+    expect(page.locator("#play")).to_be_enabled()
+    expect(page.locator("#markers [data-id]")).to_have_count(10)
+    expect(page.locator("#evidence")).not_to_have_text("Manually corrected")
+    page.locator("#next").click()
+    expect(page.locator("#frame-time")).to_have_text("0.125 s")
+    page.locator("#prev").click()
+    expect(page.locator("#frame-time")).to_have_text("0.000 s")
+
+
+def test_unmapped_clip_has_no_invented_positions(browser_page):
+    page = browser_page
+    frame = dict(t=0, shot=0, players=[], matrix=None, mapping="unknown", motion=None)
+    page.route("**/api/sample/tracks.json", lambda route: route.fulfill(json={"frames":[frame], "events":[]}))
+    page.reload()
+    expect(page.locator("#missing")).to_be_visible()
+    expect(page.locator("#markers [data-id]")).to_have_count(0)
+    expect(page.locator("#handler")).to_be_disabled()
+    expect(page.locator("#events")).to_contain_text("No suggested actions")

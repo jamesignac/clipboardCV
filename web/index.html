@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Highlight Clipboard · Film room</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap row">
+    <a class="brand" href="/" aria-label="Highlight Clipboard home">
+      <svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true">
+        <rect width="40" height="40" rx="10" fill="#ff693b"/>
+        <g fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="27" r="4"/><path d="M9 10l7 7m0-7-7 7m12 12q12-1 7-18m-5 6 5-7 6 6"/>
+        </g>
+      </svg>
+      Highlight Clipboard
+    </a>
+    <div class="row actions">
+      <button id="upload"><i data-icon="upload"></i>Upload clip</button>
+      <input id="file" type="file" hidden accept="video/*,.mkv,.avi">
+      <button id="export" class="dark" disabled><i data-icon="download"></i>Export</button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div id="notice" role="status" hidden></div>
+  <section id="empty" hidden>
+    <h1>Review a possession</h1>
+    <p>Upload a clip with a clear view of the court. The first 60 seconds will be analyzed on this PC.</p>
+    <button class="primary" id="browse">Choose a video</button>
+  </section>
+  <div id="workspace" hidden>
+    <div class="row heading">
+      <div>
+        <div class="eyebrow" id="context">Sample clip</div>
+        <h1 id="title">Red vs. Blue</h1>
+      </div>
+      <div class="row actions">
+        <span id="save-state" role="status"></span>
+        <button id="undo" disabled><i data-icon="undo"></i>Undo</button>
+        <button id="calibrate"><i data-icon="aim"></i>Calibrate court</button>
+      </div>
+    </div>
+    <div class="card viewer">
+      <div class="views">
+        <section>
+          <div class="row bar">
+            <h2><i data-icon="film"></i>Game film</h2>
+            <label class="switch"><input type="checkbox" id="labels" checked>Player IDs</label>
+          </div>
+          <div class="stage film">
+            <div id="picture"><video muted playsinline preload="auto" aria-label="Game footage"></video><div id="labels-layer"></div></div>
+          </div>
+        </section>
+        <section>
+          <div class="row bar">
+            <h2><i data-icon="court"></i>Court view</h2>
+            <label class="switch"><input type="checkbox" id="trails" checked>Trails</label>
+          </div>
+          <div class="stage court">
+            <svg id="board" viewBox="-3 -3 100 56" role="img" aria-label="Player positions in feet"></svg>
+            <div id="missing" hidden>No court mapping. Pause and calibrate the court.</div>
+          </div>
+        </section>
+      </div>
+      <div class="row legend">
+        <span id="players-count"></span>
+        <div class="row keys"><span><b class="o">O</b> Offense</span><span><b class="x">×</b> Defense</span><span><b class="ball"></b> Handler</span><span class="muted">Faded = estimated</span></div>
+      </div>
+      <div class="transport">
+        <div id="timeline"><div id="ticks"></div><input id="seek" type="range" min="0" max="1" step="0.001" value="0" aria-label="Seek film"></div>
+        <div class="row controls">
+          <div class="row player-buttons">
+            <button id="prev" class="bare" aria-label="Previous tracking frame"><i data-icon="prev"></i></button>
+            <button id="play" aria-label="Play" disabled><i data-icon="play"></i></button>
+            <button id="next" class="bare" aria-label="Next tracking frame"><i data-icon="next"></i></button>
+            <span class="clock"><span id="now">0:00.0</span> <span class="muted">/ <span id="duration"></span></span></span>
+          </div>
+          <span id="current"></span>
+          <div class="row">
+            <label class="switch"><input id="loop" type="checkbox">Loop</label>
+            <select id="speed" aria-label="Playback speed"><option>0.25×</option><option>0.5×</option><option selected>1×</option><option>1.5×</option><option>2×</option></select>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="below">
+      <section class="card log">
+        <div class="row bar"><h2>Action timeline <span id="count"></span></h2><button class="bare" id="add"><i data-icon="plus"></i>Add action</button></div>
+        <div id="events"></div>
+      </section>
+      <section class="card inspector">
+        <div class="row bar"><h2>Tracking review</h2><span id="frame-time" class="clock"></span></div>
+        <div class="fields">
+          <div class="pair">
+            <label>Offense<select id="offense"><option value="">Auto</option><option value="0">Light</option><option value="1">Dark</option></select></label>
+            <label>Attacking basket<select id="basket"><option value="">Auto</option><option value="left">Left</option><option value="right">Right</option></select></label>
+          </div>
+          <label>Ball handler at this frame<select id="handler"></select></label>
+          <p id="evidence"></p>
+          <div class="pair">
+            <label>Selected player<select id="player"></select></label>
+            <label>Team for this track<select id="team"><option value="0">Light</option><option value="1">Dark</option></select></label>
+          </div>
+          <div class="pair swap"><label>Swap IDs from here<select id="other"></select></label><button id="swap">Swap IDs</button></div>
+          <p>Numbers are tracking IDs. Select a player in either view to review their track.</p>
+        </div>
+      </section>
+    </div>
+    <footer class="row"><span id="source"></span><button class="bare" id="reset">Reset edits</button></footer>
+  </div>
+</main>
+<dialog id="working" aria-labelledby="work-title">
+  <h2 id="work-title">Analyzing clip</h2><p id="step"></p><progress max="100"></progress>
+  <button id="cancel">Cancel upload</button>
+</dialog>
+<dialog id="event-dialog" aria-labelledby="event-title">
+  <form id="event-form">
+    <h2 id="event-title">Edit action</h2>
+    <label>Action<select id="kind"><option value="pass">Pass</option><option value="handoff">Handoff</option><option value="cut">Cut</option><option value="screen">Screen</option><option value="drive">Drive</option></select></label>
+    <div class="pair"><label>Start (seconds)<input type="number" step="any" id="start" required min="0"></label><label>End (seconds)<input type="number" id="end" step="any" required min="0"></label></div>
+    <div class="pair"><label>Player<select id="actor"></select></label><label id="partner-label">Partner<select id="partner"></select></label></div>
+    <div class="row"><button type="button" id="remove" class="bare">Delete</button><div class="row"><button type="button" data-close>Cancel</button><button id="save-event" class="dark">Save action</button></div></div>
+  </form>
+</dialog>
+<dialog id="calibration" aria-labelledby="cal-title">
+  <h2 id="cal-title">Calibrate court</h2>
+  <p>Mark a floor intersection on the film, then its matching point on the diagram. Choose at least four widely spaced points on the same plane.</p>
+  <div class="views">
+    <div id="photo" class="target"><canvas></canvas></div>
+    <div id="floor" class="target"><svg viewBox="-3 -3 100 56" aria-label="Reference court"></svg></div>
+  </div>
+  <p role="status" id="cal-status"></p>
+  <div class="row"><button id="unpoint">Undo point</button><div class="row"><button data-close>Cancel</button><button class="dark" id="apply">Apply calibration</button></div></div>
+</dialog>
+<dialog id="download" aria-labelledby="download-title">
+  <h2 id="download-title">Export replay</h2>
+  <p>Save the current review, including your edits.</p>
+  <button id="json-export">Tracking &amp; actions · JSON</button>
+  <button id="svg-export">Current court · SVG</button>
+  <button id="mp4-export">Game film · MP4</button>
+  <button data-close class="bare">Close</button>
+</dialog>
+</body>
+</html>

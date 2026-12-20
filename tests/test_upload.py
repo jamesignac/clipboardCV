@@ -36,3 +36,45 @@ def test_empty_upload_removes_folder_without_queuing(worker, tmp_path):
     assert not list((tmp_path / "data" / "jobs").iterdir())
     assert not main.jobs
     worker.submit.assert_not_called()
+
+
+def test_sample_only_serves_generated_assets(tmp_path, worker):
+    async def check():
+        transport = httpx.ASGITransport(app=main.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            assert (await client.get("/api/sample/tracks.json")).status_code == 404
+            folder = tmp_path / "data/sample"
+            folder.mkdir(parents=True)
+            (folder / "tracks.json").write_text("{}")
+            (folder / "private.txt").write_text("test")
+            assert (await client.get("/api/sample/tracks.json")).json() == {}
+            assert (await client.get("/api/sample/private.txt")).status_code == 404
+    asyncio.run(check())
+
+
+def test_delete_cancels_queued_job(worker):
+    async def check():
+        token = (await upload(b"clip")).json()["id"]
+        job = main.jobs[token]
+        transport = httpx.ASGITransport(app=main.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            assert (await client.delete("/api/clips/"+token)).status_code == 200
+            assert (await client.get("/api/clips/"+token)).status_code == 404
+        assert job["stop"].is_set()
+        main.run(job)
+        assert job["state"] == "canceled" and not job["path"].exists()
+    asyncio.run(check())
+
+
+def test_review_accepts_unmapped_frames_and_rejects_invalid_data():
+    async def check():
+        transport = httpx.ASGITransport(app=main.app, raise_app_exceptions=False)
+        frame = dict(t=0, shot=0, players=[], matrix=None, mapping="unknown", motion=None)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            response = await client.post("/api/review", json={"frames":[frame]})
+            assert response.json() == {"frames":[frame], "events":[]}
+            player = dict(id=1, team=0, xy=[1,2])
+            for bad in [{}, dict(frame, players=[player,player]), dict(frame, handler=9),
+                        dict(frame, players=[dict(player, xy=[1])])]:
+                assert (await client.post("/api/review", json={"frames":[bad]})).status_code == 422
+    asyncio.run(check())
