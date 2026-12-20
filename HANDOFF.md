@@ -4,7 +4,7 @@
 
 The goal is to turn one basketball clip into a synchronized, editable overhead X-and-O replay. The requested scope covers phases 1 and 2 plus five action tags from phase 3 — screens, cuts, passes, drives and handoffs. See [research.md](research.md) for the original design and research.
 
-**The local replay is working.** The original player and court models passed checksum verification and ran on the RTX 4070. The custom Mac detector is absent. The sample uses predictions from the same pipeline as uploaded clips. The next priority is testing previously unseen footage, especially the opposite basket, turnovers, occlusions and camera cuts. Treat all five tags as suggestions.
+**The local replay is working.** The original player and court models passed checksum verification and ran on the RTX 4070. The custom Mac detector is absent. The sample uses predictions from the same pipeline as uploaded clips. Automatic possession can now change within a shot. Check the timing and the selected team around turnovers. All five tags still require review.
 
 ## Moving the project
 
@@ -59,6 +59,8 @@ The server binds only to loopback with the command above. Job IDs are in memory 
 
 ## Windows benchmark
 
+On December 20, with CUDA crop recovery enabled, two live uploads of the same 20.15-second sample took **18.74 and 16.85 seconds**. Both matched the regenerated demo exactly, including all 162 frames and seven suggested events. Sampled GPU readings peaked at **50°C and 3,878 MiB total** with the earlier server still available. The additional searches cost processing time. The figures below predate the crop and possession changes.
+
 On 19 December 2026, the RTX 4070 (12 GB) and Ryzen 9 7900X processed the 20.15-second sample with the original detector and revised tracker. Two loopback HTTP uploads took **14.86 and 12.55 seconds** from upload through ready, including conversion and tracking. Quarter-second samples peaked at **52°C and 2,751 MiB** of total GPU memory. System CPU usage averaged 23% and 19%. Both responses matched the regenerated sample exactly, including the prepared film digest, all 162 frames and five events. These short runs do not establish sustained training temperatures.
 
 The GPU smoke test traced CUDA operations on both models. With the **previous tracker**, single-threaded ONNX CPU inference plus preprocessing and tracking took 174.9 seconds in the in-process API client. CUDA took 16.55 and 14.14 seconds over loopback. Disabling TF32 restored a missed handoff and brought CPU and GPU handler assignments into agreement. CPU parity was checked on that version only.
@@ -73,9 +75,9 @@ The GPU smoke test traced CUDA operations on both models. With the **previous tr
 | Visible points matched | 106/107 | 107/107 |
 | Later observations retaining the first ID | 61/97 | 97/97 |
 | Correct team among matches | 92/106 | 107/107 |
-| Handler or airborne ball checks | 7/14 | 12/14 |
+| Handler or airborne ball checks | 7/14 | 13/14 |
 
-Both remaining control errors returned unknown. A transform was available on all 162 frames. Across 18 approximate floor intersections in six frames the median mapping error was 0.82 ft and the worst was 5.57 ft at the edge of the opening frame. This measures landmark alignment, not player location error. The sparse checks cannot rule out switches between timestamps or establish performance on unseen video.
+The latest CUDA pass improved control from 12/14 to 13/14. The remaining miss returned unknown. A transform was available on all 162 frames. Across 18 approximate floor intersections in six frames the median mapping error changed from 0.82 to 0.84 ft and the worst was still 5.57 ft at the edge of the opening frame. This measures landmark alignment. The sparse checks cannot rule out switches between timestamps or establish performance on unseen video.
 
 ## What was built and tested
 
@@ -86,7 +88,7 @@ Both remaining control errors returned unknown. A transform was available on all
 | [Video](backend/vision.py) and [tracking](backend/tracking.py) | Camera motion, jersey appearance, player scale and two rounds of assignment handle crossings and short occlusions. At most two missing samples are interpolated. Handler estimation suppresses stationary ball lookalikes, checks for flight and expires after three hidden samples. |
 | [Actions](backend/actions.py) | [Two compact classifiers](backend/tactics.py) rank drive and screen candidates. Passes, handoffs and cuts use rules. The default handoff split is 7 ft. No end-to-end action accuracy has been established. |
 | [API](backend/main.py) and [pipeline](backend/pipeline.py) | Verified upload, retrieval, queued job cancellation, review validation and recalibration. All jobs share one worker. |
-| [Web client](web/index.html) and [tests](tests/) | Synchronized film and diagram, timeline, corrections and export. Verified 40 default tests, one four-game benchmark, two GPU profiles and four Chrome workflows. The demo recalculates events from cached tracks. A fresh CUDA upload reproduced the 162 tracking frames and now shows six suggestions, including a screen. |
+| [Web client](web/index.html) and [tests](tests/) | Synchronized film and diagram, automatic attacking team, timeline, corrections and export. Verified 50 default tests, one four-game benchmark, two GPU profiles and five Chrome workflows. The regenerated sample has seven suggested actions. |
 
 Run the optional browser tests with Chrome installed, after preparing the sample.
 
@@ -142,4 +144,37 @@ The checked-in [model file](models/tactics.json) is ready to use. To reproduce t
 
 The wider handoff cutoff moved some true passes into handoffs. Handoff recall increased from 32.6% to 63.0% while precision fell from 56.2% to 52.7%. Pass recall fell from 78.4% to 75.7%. On the original 200 chances alone, drive matches increased from 14 to 45 of 61, and screen matches from 95 to 197 of 262. See `data/action-evaluation-test.json` for all games or `data/action-evaluation.json` for the original one.
 
-These scores isolate action recognition with supplied inputs. The data has no paired reference for cuts. Next, collect independent annotations of unseen video, especially partial views, lost ball detections and changes of possession. Automatic offense and basket choices still assume one attacking side per camera shot.
+These scores isolate action recognition with supplied inputs. The data has no paired reference for cuts.
+
+## Full video evaluation on December 20
+
+The [benchmark](tools/video_benchmark.py) uses [BARD](https://huggingface.co/datasets/GabrieleGiudici/BARD) by Gabriele Giudici, Andrea Maurino and Paola Zuccolotto and the [E-BARD detection annotations](https://huggingface.co/datasets/GabrieleGiudici/E-BARD-detection) from Gabriele Giudici. Both dataset cards list [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The local benchmark converts clips to silent 24 fps film and samples at 8 Hz. It groups frames by game across the archive folders. The repo stores [clip references and approximate review marks](tools/bard_cases.json). Downloads and generated film stay under ignored `data/bard/`. No user uploads entered this evaluation or any training.
+
+The first four games supplied development examples. Eight more games supplied paired steal and assisted-shot clips and 240 manually labeled images. The video results prompted a retry for unbalanced jersey clusters, so those eight games are also diagnostic. The final eight games contributed a separate confirmation set of steal clips. No detector or action weights were fitted to these games.
+
+| Measurement | Before (c5802e0) | After |
+|---|---:|---:|
+| Ball centers matched on 194 labeled images | 155 (79.9%) | 163 (84.0%) |
+| Precision across all 240 images | 155/183 (84.7%) | 163/192 (84.9%) |
+| Frames with a court transform in 16 clips | 1,250/1,320 | 1,250/1,320 |
+| Median error on 30 floor intersections | 0.417 ft | 0.403 ft |
+| Transfer near approximate assist pass time | 5/8 | 5/8 |
+| In-shot team switch near approximate steal time | 0/6 | 2/6 |
+
+The image check scores the highest-confidence ball above 0.38, requiring its center within half the longer box side of the annotated center. It isolates localization before temporal filtering. On wide frames without a ball at 0.55 confidence, CUDA checks two overlapping square crops. CPU inference skips this extra work. The calibrated three-point corner now uses the [NBA arc and sideline dimensions](https://official.nba.com/rule-no-1-court-dimensions-equipment/). The court check uses approximate floor intersections marked at 4 seconds in eight assisted-shot clips. The small difference in residuals is within manual marking uncertainty.
+
+The [possession logic](backend/possession.py) looks for four direct observations of the same team among the first five known observations in a 0.76-second window. It backdates the switch to the first supporting frame. It resets at camera cuts. A clip-wide manual offense override still takes precedence. Automatic basket direction is inferred separately for each segment.
+
+BARD captions identify events at clip level. I estimated the additional timestamps by visually reviewing half-second samples. The check counts any switch within one second of the steal or any transfer starting within 0.75 seconds of the assist pass. It does not verify actor identity or direction. Three steal clips lacked a clear timestamp and stay in the clip counts. Seven of eight diagnostic steal clips and six of eight confirmation clips had at least one switch. Only **4/7** timed confirmation clips matched. Some had multiple extra switches. These are sparse checks on selected positive clips, so they cannot estimate false-positive rates or full action precision. The next priority is continuous, independently reviewed handler labels including negative examples, inbounds and changes of camera angle.
+
+To reproduce, run from PowerShell in the project root. The image archive alone is about 663 MB. Use `--split dev` for development examples. Reports go to `data/bard/`.
+
+```powershell
+$python = ".\.venv\Scripts\python.exe"
+$env:CLIPBOARD_DEVICE = "cuda"
+& $python -m tools.video_benchmark fetch
+& $python -m tools.video_benchmark images
+& $python -m tools.video_benchmark videos
+& $python -m tools.video_benchmark fetch --split confirm
+& $python -m tools.video_benchmark videos --split confirm
+```
