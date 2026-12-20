@@ -1,10 +1,10 @@
 # Highlight Clipboard — GPU PC handoff
 
-**Stopped 19 December 2026 · Source checkpoint `5c4d2df` · Backend prototype**
+**19 December 2026 · Windows GPU checkpoint · Backend prototype**
 
 The goal is to turn one basketball clip into a synchronized, editable overhead X-and-O replay. The requested scope covers phases 1 and 2 plus five action tags from phase 3 — screens, cuts, passes, drives and handoffs. See [research.md](research.md) for the original design and research.
 
-**Resume on the PC by getting one sample clip through the API.** The last full-clip attempt stopped while loading a corrupted court model. I restored the file and verified its SHA-256, then stopped before retrying. The frontend, automated tests and GPU support are still outstanding. No jobs were left running on the Mac.
+**Next step is tracking quality review.** The original player and court models passed checksum verification on the PC. The entire sample went through the API with both models on the RTX 4070. Review identity changes, camera calibration and ball control before relying on the action suggestions. The custom Mac detector is absent from this checkout.
 
 ## Moving the project
 
@@ -19,19 +19,29 @@ Git contains the Python source, dependency list, research and SkillCorner licens
 
 Skip the Mac virtual environments, caches and `data/court-corrupt.bak`. The files named `cuts.zip`, `annotations.zip` and `sequences.zip` were exploratory CSV downloads. The actual 462-sequence archive is **`cut-labels.zip`**.
 
-## First run on the PC
+## Run on the PC
 
-These PowerShell commands assume Windows with Python 3.11. Run them from the project root. They are a proposed restart procedure and have not been tested on Windows.
+This PC already has a project-local Python 3.11.9 runtime in `.venv-runtime` and an environment in `.venv`. Keep both directories. From the project root in PowerShell, start the local server with GPU inference required.
 
 ```powershell
-py -3.11 -m venv .venv
 $python = ".\.venv\Scripts\python.exe"
-& $python -m pip install --only-binary=:all: -r requirements.txt
-& $python -m tools.fetch models sample
+$env:CLIPBOARD_DEVICE = "cuda"
 & $python -m uvicorn backend.main:app --host 127.0.0.1 --port 8012
 ```
 
-**This starts the CPU version.** The earlier Mac load came from overlapping local training and an unnecessary OpenCV source build. The build was canceled. The wheel-only install above avoids compiling dependencies. The backend uses one job worker and limits CPU threads. Starting the server alone does not process footage.
+For a fresh Windows checkout with the Python install manager, run these setup steps once before starting the server.
+
+```powershell
+py install --target=.\.venv-runtime 3.11
+.\.venv-runtime\python.exe -m venv .venv
+$python = ".\.venv\Scripts\python.exe"
+& $python -m pip install --only-binary=:all: -r requirements-gpu.txt
+& $python -m tools.fetch models sample
+& $python -m pytest -q
+& $python -m pytest -q -s tests/gpu_smoke.py
+```
+
+Use [requirements-gpu.txt](requirements-gpu.txt) for NVIDIA or [requirements.txt](requirements.txt) for CPU in separate environments. The runtimes share a Python module and must never be installed together. The GPU installation includes CUDA 12 and cuDNN 9 wheels. Windows Application Control blocked a library in the uv-managed Python build on this PC, so use the official Windows runtime. The wheel-only install avoids compiling OpenCV. Processing uses one job worker and limits CPU threads.
 
 Open [the API docs](http://127.0.0.1:8012/docs). The root page has no UI yet. Use a short clip for the first check.
 
@@ -40,7 +50,13 @@ Open [the API docs](http://127.0.0.1:8012/docs). The root page has no UI yet. Us
 3. Retrieve `GET /api/clips/{id}/film.mp4` and `GET /api/clips/{id}/tracks.json`. Inspect several timestamps for stable IDs, distinct teams, believable court positions and gaps when the ball is hidden. A successful HTTP response alone does not validate tracking.
 4. Check `POST /api/review` with the returned `frames`. Optional fields include `offense` (0 or 1), `basket` (left or right), frame index `at` and matching `image` and `court` point arrays for recalibration. Use at least four well-spaced pairs. Review returns a revised document. Saving edits is unfinished.
 
-**GPU work still required.** [requirements.txt](requirements.txt) installs CPU ONNX Runtime and [backend/detector.py](backend/detector.py) explicitly selects `CPUExecutionProvider`. For an NVIDIA PC, choose a compatible GPU runtime and CUDA/cuDNN combination for that machine, then update `session()` to prefer `CUDAExecutionProvider` with explicit CPU fallback. Verify the active providers for both models and compare runtime and outputs on the same clip. The SciPy classifier optimization remains CPU-based.
+**Device selection.** Set `CLIPBOARD_DEVICE` before starting the process. The default `auto` prefers CUDA with CPU fallback. Use `cpu` for comparison. Use `cuda` to require the CUDA provider for each model and prevent whole-session retries on CPU. Individual unsupported operations can still use CPU. Restart after changing modes because sessions are cached. The explicit GPU smoke test profiles the original models on one sample frame and requires actual CUDA compute operations. Video conversion, tracking and the SciPy classifier optimization still use CPU.
+
+## Windows benchmark
+
+On 19 December 2026, the RTX 4070 (12 GB) and Ryzen 9 7900X processed the 20.15-second sample with the original detector. Timings cover upload through ready, including conversion and tracking. The single-threaded ONNX CPU baseline took 174.9 seconds using the in-process API client. Over loopback HTTP, CUDA took 16.55 seconds on the first request and 14.14 seconds on the second. The two GPU runs peaked at 49°C and 2,741 MiB of total GPU memory in quarter-second samples. These short runs do not establish sustained training temperatures.
+
+The GPU smoke test traced CUDA operations on both models. Disabling TF32 restored a handoff missed under the default GPU precision. With that setting, the CPU and GPU agreed on player ID and team sets and handler assignments for all 162 frames. The 1,564 comparable court positions differed by at most 0.01 ft. Both produced the same five suggested passes, one handoff and one drive. This checks consistency only. The tracker assigned 19 IDs within one continuous shot, so inspect lost tracks and identity switches next.
 
 ## What was built and tested
 
@@ -48,10 +64,10 @@ Open [the API docs](http://127.0.0.1:8012/docs). The root page has no UI yet. Us
 |---|---|
 | [Detector](backend/detector.py) and [fine-tuning](tools/finetune.py) | Ran the original RF-DETR model on individual sample frames. Refit three classification outputs for ball, player and official using frozen query features. The downloaded ONNX graph expects 640 × 640 despite the model name mentioning 560. |
 | [Court mapping](backend/court.py) | Probed a 33-landmark model on individual frames. Wrote homography estimation, optical flow for pans and zoom, and manual re-anchoring. Check the point order on both baskets and measure drift before trusting positions. |
-| [Video and tracking](backend/vision.py) | Successfully transcoded the sample. Code limits uploads to the first 60 seconds, produces a silent 24 fps MP4 and samples at 8 fps. Tracking uses motion, jersey colors and Hungarian assignment. Short gaps can be interpolated. Handler estimates use image-space ball proximity. Full sequence behavior is unverified. |
+| [Video and tracking](backend/vision.py) | Processed the sample. Code limits uploads to the first 60 seconds, produces a silent 24 fps MP4 and samples at 8 fps. Tracking uses motion, jersey colors and Hungarian assignment. Short gaps can be interpolated. Handler estimates use image-space ball proximity. Tracking accuracy still needs review. |
 | [Actions](backend/actions.py) | Rules suggest all five actions using changes of control, spacing, movement toward the rim and defender proximity. The pass/handoff split defaults to 5 ft. No end-to-end action accuracy has been established. |
-| [API](backend/main.py) and [pipeline](backend/pipeline.py) | Upload, status, cancellation, file retrieval and review routes written. Jobs live in memory and outputs go under `data/jobs/`. The API has not been smoke-tested. |
-| Frontend and tests | `web/` contains only the SkillCorner license. No upload UI, animation, edit controls, export UI or automated tests yet. |
+| [API](backend/main.py) and [pipeline](backend/pipeline.py) | Fixed upload size checking after file close. Verified upload, status, film and track retrieval, and review on the sample. Cancellation and manual recalibration still need testing. Jobs live in memory and outputs go under `data/jobs/`. |
+| Frontend and tests | Device and upload tests plus an explicit GPU smoke test are in `tests/`. The `web/` directory contains only the SkillCorner license. Upload UI, animation, edit controls and export UI are outstanding. |
 
 ### Detector experiment
 
