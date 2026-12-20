@@ -55,8 +55,8 @@ async def upload(clip: UploadFile=File()):
                 if dest.tell()+len(block)>250*1024**2:
                     raise HTTPException(413,'Choose a file under 250 MB.')
                 dest.write(block)
-        if dest.tell()==0:
-            raise HTTPException(400,'File is empty.')
+            if dest.tell()==0:
+                raise HTTPException(400,'File is empty.')
     except BaseException:
         shutil.rmtree(folder,ignore_errors=True)
         raise
