@@ -48,6 +48,11 @@ def test_sample_only_serves_generated_assets(tmp_path, worker):
             (folder / "tracks.json").write_text("{}")
             (folder / "private.txt").write_text("test")
             assert (await client.get("/api/sample/tracks.json")).json() == {}
+            # An existing demo can predate a change in the action models.
+            cached = '{"frames":[{"players":[],"shot":0,"t":0}],"events":[{"kind":"stale"}]}'
+            (folder / "tracks.json").write_text(cached)
+            assert (await client.get("/api/sample/tracks.json")).json()["events"] == []
+            assert (folder / "tracks.json").read_text() == cached
             assert (await client.get("/api/sample/private.txt")).status_code == 404
     asyncio.run(check())
 

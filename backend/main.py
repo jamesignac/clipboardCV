@@ -1,3 +1,4 @@
+import json
 import shutil
 import threading
 import uuid
@@ -5,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Literal
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, PositiveInt, model_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -83,6 +84,12 @@ def sample(asset: str):
     folder = ROOT / 'data' / 'sample'
     if asset not in ('film.mp4', 'tracks.json') or not (folder/asset).is_file():
         raise HTTPException(404, 'Run python -m tools.sample to prepare the local example.')
+    if asset == 'tracks.json':
+        # Keep the demo in sync with review after an action-only model update.
+        doc = json.loads((folder/asset).read_text())
+        if doc.get('frames'):
+            doc['events'] = infer(doc['frames'])
+        return JSONResponse(doc, headers={'Cache-Control': 'no-store'})
     return FileResponse(folder/asset, headers={'Cache-Control': 'no-store'})
 
 

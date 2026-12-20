@@ -1,6 +1,6 @@
 # Highlight Clipboard — GPU PC handoff
 
-**19 December 2026 · Windows GPU checkpoint · Local film review**
+**20 December 2026 · Windows GPU checkpoint · Local film review**
 
 The goal is to turn one basketball clip into a synchronized, editable overhead X-and-O replay. The requested scope covers phases 1 and 2 plus five action tags from phase 3 — screens, cuts, passes, drives and handoffs. See [research.md](research.md) for the original design and research.
 
@@ -21,7 +21,7 @@ Skip the Mac virtual environments, caches and `data/court-corrupt.bak`. The file
 
 ## Run on the PC
 
-This PC already has a project-local Python 3.11.9 runtime in `.venv-runtime` and an environment in `.venv`. Keep both directories. From the project root in PowerShell, start the local server with GPU inference required.
+This PC already has a project-local Python 3.11.9 runtime in `.venv-runtime` and an environment in `.venv`. Keep both directories. On December 20 the updated app was launched on [port 8013](http://127.0.0.1:8013/) to preserve an earlier user session on 8012. Each port has separate browser storage. Use the existing app if it is running. For a new session choose a free port and start the server with GPU inference required.
 
 ```powershell
 $python = ".\.venv\Scripts\python.exe"
@@ -84,9 +84,9 @@ Both remaining control errors returned unknown. A transform was available on all
 | [Detector](backend/detector.py) and [fine-tuning](tools/finetune.py) | Ran the original RF-DETR model on individual sample frames. Refit three classification outputs for ball, player and official using frozen query features. The downloaded ONNX graph expects 640 × 640 despite the model name mentioning 560. |
 | [Court mapping](backend/court.py) | A 33-landmark model and optical flow map the film to a 94 × 50 ft court. The origin is the far left. Manual anchors rebuild short interpolations and stop at camera cuts. |
 | [Video](backend/vision.py) and [tracking](backend/tracking.py) | Camera motion, jersey appearance, player scale and two rounds of assignment handle crossings and short occlusions. At most two missing samples are interpolated. Handler estimation suppresses stationary ball lookalikes, checks for flight and expires after three hidden samples. |
-| [Actions](backend/actions.py) | Rules suggest all five actions using changes of control, spacing, movement toward the rim and defender proximity. The pass/handoff split defaults to 5 ft. No end-to-end action accuracy has been established. |
+| [Actions](backend/actions.py) | [Two compact classifiers](backend/tactics.py) rank drive and screen candidates. Passes, handoffs and cuts use rules. The default handoff split is 7 ft. No end-to-end action accuracy has been established. |
 | [API](backend/main.py) and [pipeline](backend/pipeline.py) | Verified upload, retrieval, queued job cancellation, review validation and recalibration. All jobs share one worker. |
-| [Web client](web/index.html) and [tests](tests/) | Synchronized film and diagram, timeline, corrections and export. Verified 30 default tests, two GPU profiles and four Chrome workflows, including a real upload and an unmapped fixture. |
+| [Web client](web/index.html) and [tests](tests/) | Synchronized film and diagram, timeline, corrections and export. Verified 40 default tests, one four-game benchmark, two GPU profiles and four Chrome workflows. The demo recalculates events from cached tracks. A fresh CUDA upload reproduced the 162 tracking frames and now shows six suggestions, including a screen. |
 
 Run the optional browser tests with Chrome installed, after preparing the sample.
 
@@ -110,24 +110,36 @@ The adapted head found more players but missed more balls. These are small-sampl
 
 ## Action labels and next steps
 
-- [SkillCorner ACB data](https://github.com/SkillCorner/opendata-basketball) supplies tracking and model-derived events. The three downloaded games contain 1,439 passes, 459 picks, 314 off-ball screens, 199 drives and 113 handoffs. Keep the [license](web/SkillCorner-LICENSE.txt) and attribution with the demo.
+- [SkillCorner ACB data](https://github.com/SkillCorner/opendata-basketball) supplies tracking and model-derived events. The ten-game split below keeps games separate. Keep the [license](web/SkillCorner-LICENSE.txt) and attribution with the demo.
 - [PLOS supporting file S1](https://doi.org/10.1371/journal.pone.0281467.s031) supplies player-level annotations across 462 NBA sequences focused on cuts during a teammate's drive. These labels use a different time base from SkillCorner. Broader cut recognition still needs validation.
 
 ```powershell
-& $python -m tools.fetch actions
-& $python -m tools.actions
+& $python -m tools.fetch tactics
+& $python -m tools.evaluate --split validation
+& $python -m tools.evaluate --split test
 & $python -m tools.evaluate
+& $python -m pytest -q -s tests/action_benchmark.py
 ```
 
-[Label indexing](tools/actions.py) uses the supplied frame index across period breaks. Completed passes sharing a chance and directed pair with a nearby handoff count as one exchange. A 7 ft distance split fitted on 917 linked exchanges from 114086 and 114099 scored 0.625 handoff F1 versus 0.567 at 5 ft on 433 linked exchanges from 114169. This assumes known exchanges. The experiment writes `data/labels.jsonl` and `data/exchange-report.json` and leaves the live default at 5 ft.
+[Label indexing](tools/actions.py) uses the supplied frame index across period breaks. Completed passes sharing a chance and directed pair with a nearby handoff count as one exchange. To reproduce the earlier threshold experiment, run `python -m tools.fetch actions` and `python -m tools.actions`. The 7 ft split fitted on known exchanges in 114086 and 114099 improved handoff F1 from 0.520 to 0.663 on full validation sequences while pass F1 stayed at 0.847. The live default is now 7 ft. A local `models/exchange.json` overrides it if present.
 
-[Action evaluation](tools/evaluate.py) runs the live rules on all 200 usable scoring chances from 114169 at approximately 8 Hz using supplied tracking, offensive roster and touches. It matches events one-to-one by chance and type within 0.5 seconds of onset. Participant agreement is checked separately. Results are in `data/action-evaluation.json`.
+### Drive and screen models
 
-| Action | Matched / predicted | Matched / labeled | Matched with correct participants |
-|---|---:|---:|---:|
-| Pass | 308/331 (93.1%) | 308/399 (77.2%) | 308 |
-| Handoff | 12/19 (63.2%) | 12/36 (33.3%) | 12 |
-| Screen | 95/177 (53.7%) | 95/262 (36.3%) | 93 |
-| Drive | 14/67 (20.9%) | 14/61 (23.0%) | 14 |
+The checked-in [model file](models/tactics.json) is ready to use. To reproduce the fit, run `python -m tools.train_tactics` after fetching tactics. The [trainer](tools/train_tactics.py) checks tree predictions against scikit-learn and stages a candidate in `data/tactics.json`. It does not replace the served model. The runtime caches the weights, so restart after replacing them.
 
-The 156 suggested cuts have no paired reference. These scores isolate the action rules and do not measure the video pipeline. Next, annotate unseen game clips independently, including possessions where offense changes within one camera shot. The current automatic offense and basket choices assume one attacking side per shot. Evaluate drives and screens before treating them as dependable tags.
+- Training games 114086, 114099, 114234 and 114243 supplied 11,825 drive proposals and 34,057 screen proposals. Positives require the correct participants in order and onset within 0.25 s. The two gradient-boosted models use court geometry, movement and control history. Drive proposals look ahead up to 2.5 s. A short finish at a shot boundary can qualify with continuous direct control and at least 10 ft of progress into a 10 ft radius in one second.
+- Validation games 178442 and 179612 set thresholds using event F1 with correct participants after suppressing duplicate proposals. No test games enter fitting or threshold selection.
+- Test games 114169, 184439, 188630 and 191313 contributed 756 usable scoring chances. The original benchmark had already reported 114169. The other three games were new to this evaluation. On those three alone drive F1 rose from 0.272 to 0.614 and screen F1 from 0.461 to 0.782.
+
+[Evaluation](tools/evaluate.py) uses supplied tracking, offensive rosters and touch intervals at approximately 8 Hz. Only directly observed positions contribute. The original one-to-one matching by chance, type and onset within 0.5 seconds is unchanged. F1 combines precision and recall using pooled event counts. The final column requires correct participants in the matched event. The baseline is commit `baee481`.
+
+| Action | Baseline F1 | New F1 | Precision | Recall | Correct participants / matches |
+|---|---:|---:|---:|---:|---:|
+| Drive | 25.9% | 62.8% | 56.9% | 70.2% | 170/170 |
+| Screen | 45.4% | 77.5% | 75.7% | 79.3% | 809/820 |
+| Handoff | 41.3% | 57.4% | 52.7% | 63.0% | 87/87 |
+| Pass | 85.0% | 84.5% | 95.7% | 75.7% | 1,186/1,187 |
+
+The wider handoff cutoff moved some true passes into handoffs. Handoff recall increased from 32.6% to 63.0% while precision fell from 56.2% to 52.7%. Pass recall fell from 78.4% to 75.7%. On the original 200 chances alone, drive matches increased from 14 to 45 of 61, and screen matches from 95 to 197 of 262. See `data/action-evaluation-test.json` for all games or `data/action-evaluation.json` for the original one.
+
+These scores isolate action recognition with supplied inputs. The data has no paired reference for cuts. Next, collect independent annotations of unseen video, especially partial views, lost ball detections and changes of possession. Automatic offense and basket choices still assume one attacking side per camera shot.
