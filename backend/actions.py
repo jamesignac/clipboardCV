@@ -33,9 +33,10 @@ def infer(frames, offense=None, basket=None):
         previous=None
         for h, indexes in groupby(range(len(fs)),key=lambda i:hands[i]):
             idx=list(indexes)
-            if h is None or len(idx)<2 or h not in team:
+            observed = [k for k in idx if not fs[k].get('inferred')]
+            if h is None or len(observed)<2 or h not in team:
                 continue
-            i=idx[0]
+            i=observed[0]
             if previous:
                 a,j=previous
                 if a!=h and team[a]==team[h]==attacking and times[i]-times[j]<=1.15:
@@ -47,7 +48,7 @@ def infer(frames, offense=None, basket=None):
                         if gap<55:
                             kind='handoff' if gap<=threshold else 'pass'
                             emit(kind,j,i,[a,h],f'Control changed with players {gap:.1f} ft apart')
-            previous=h,idx[-1]
+            previous=h,observed[-1]
         for i,here in enumerate(pos):
             if i<6 or attacking is None:
                 continue

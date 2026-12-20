@@ -15,6 +15,9 @@ def project(matrix, xy):
 
 def fit(source, target, manual=False):
     src, dst = np.float32(source), np.float32(target)
+    if (src.shape != dst.shape or src.ndim != 2 or src.shape[1] != 2
+            or not np.isfinite(src).all() or not np.isfinite(dst).all()):
+        return None
     if len(src) < (4 if manual else 6) or cv2.contourArea(cv2.convexHull(src)) < .012:
         return None
     h, mask = cv2.findHomography(src, dst, cv2.RANSAC, 1.6)
@@ -72,8 +75,10 @@ def motion(prev, curr, players):
 def locate(frame, h):
     frame['matrix'] = h.tolist() if h is not None else None
     for p in frame['players']:
-        a,b,c,d = p['box']
         p['xy'] = None
+        if not p.get('box'):
+            continue
+        a,b,c,d = p['box']
         if h is None or d > .995:
             continue
         x,y = project(h,[[(a+c)/2,d]])[0]
@@ -90,9 +95,27 @@ def reanchor(frames, at, source, target):
     for step in [-1,1]:
         current = h
         for j in range(at+step,len(frames) if step==1 else -1,step):
-            m = frames[max(j,j-step)]['motion']
-            if not m or frames[j]['mapping']=='manual':
+            m = frames[max(j,j-step)].get('motion')
+            if not m or frames[j].get('mapping')=='manual' or frames[j]['shot'] != frames[at]['shot']:
                 break
+            if abs(np.linalg.det(m)) < 1e-8:
+                raise ValueError("Invalid camera motion for calibration.")
             current = current @ (np.linalg.inv(m) if step==1 else np.array(m))
             locate(frames[j], current)
             frames[j]['mapping']='adjusted'
+    # Estimates have no image box. Rebuild them only between real anchors.
+    for i, frame in enumerate(frames):
+        for p in frame['players']:
+            if not p.get('estimated') or frame['shot'] != frames[at]['shot']:
+                continue
+            def neighbor(step):
+                for k in (i+step, i+2*step):
+                    if not 0 <= k < len(frames) or frames[k]['shot'] != frame['shot']:
+                        break
+                    for q in frames[k]['players']:
+                        if q['id'] == p['id'] and not q.get('estimated') and q['xy']:
+                            return k, np.array(q['xy'])
+            left, right = neighbor(-1), neighbor(1)
+            p['xy'] = None
+            if left and right and frame.get('matrix') and np.linalg.norm(left[1]-right[1]) < 10:
+                p['xy'] = (left[1]+(right[1]-left[1])*(i-left[0])/(right[0]-left[0])).tolist()

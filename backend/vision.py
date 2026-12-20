@@ -1,4 +1,3 @@
-from collections import defaultdict
 from functools import lru_cache
 from math import dist
 import subprocess
@@ -7,11 +6,10 @@ import cv2
 import imageio_ffmpeg
 import numpy as np
 cv2.setNumThreads(1)
-from scipy.optimize import linear_sum_assignment
-from scipy.cluster.vq import kmeans2
 
 from . import court
 from .detector import MODELS, session, detect
+from .tracking import track
 
 FPS = 8
 
@@ -87,7 +85,9 @@ def extract(video, progress):
                         balls.append([(a+c)/2,(b+d)/2,score])
                 elif .045 < d-b < .75 and c-a>.009:
                     players.append(dict(box=box.tolist(),color=jersey(im,box),score=score))
-            f = dict(t=n/24, shot=shot, players=players[:10], balls=balls,
+            # Keep extra candidates until association so a weak match can
+            # outlive a stronger duplicate or official.
+            f = dict(t=n/24, shot=shot, players=players[:20], balls=balls,
                      motion=None if m is None else m.tolist(), mapping=mapping if h is not None else 'unknown')
             court.locate(f,h)
             frames.append(f)
@@ -99,107 +99,101 @@ def extract(video, progress):
     return frames
 
 
-def center(p):
-    a,b,c,d=p['box']
-    return np.array([(a+c)/2,(b+d)/2])
+def _stationary(frames, index, ball):
+    """Reject recurring low-confidence scoreboard and rim detections."""
+    if ball[2] >= .7:
+        return False
+    screen = scene = 0
+    for step in (-1, 1):
+        pos = ball[:2]
+        for offset in range(1, 7):
+            j = index + offset*step
+            if not 0 <= j < len(frames) or frames[j]['shot'] != frames[index]['shot']:
+                break
+            m = frames[max(j, j-step)]['motion']
+            if m is not None:
+                pos = court.project(m if step > 0 else np.linalg.inv(m), [pos])[0]
+            scene += any(dist(pos, b[:2]) < .015 for b in frames[j]['balls'])
+            screen += any(dist(ball[:2], b[:2]) < .01 for b in frames[j]['balls'])
+    return max(screen, scene) >= 4
 
 
-def track(frames):
-    observations = [p for f in frames for p in f['players']]
-    if not observations:
-        return
-    samples = np.stack([p['color'] for p in observations])
-    if len(observations)>1 and np.std(samples,axis=0).max()>4:
-        centers, labels = kmeans2(samples,2,minit='++',seed=2,iter=20)
-        labels = labels ^ int(centers[0].mean()<centers[1].mean())
-    else:
-        labels = np.zeros(len(samples))
-    for p,team in zip(observations,labels):
-        p['team'] = int(team)
-    active, history = {}, defaultdict(list)
-    counter = 0
-    for index,f in enumerate(frames):
-        players = f['players']
-        active = {i:t for i,t in active.items() if index-t['index']<=5 and f['shot']==t['shot']}
-        ids = list(active)
-        cost = np.full((len(ids),len(players)),100.)
-        for row,tid in enumerate(ids):
-            tr = active[tid]
-            if f['motion']:
-                tr['pos'] = court.project(f['motion'],[tr['pos']])[0]
-            tr['pos'] += tr['velocity']
-            for col,p in enumerate(players):
-                delta = (center(p)-tr['pos'])*[1.7,1]
-                appearance = dist(p['color'],tr['color'])/255
-                gap = index-tr['index']
-                if np.linalg.norm(delta) < .12+.04*gap:
-                    cost[row,col] = np.linalg.norm(delta)+.12*appearance+.012*(gap-1)
-        for r,c in zip(*linear_sum_assignment(cost)):
-            if cost[r,c] < .22:
-                players[c]['id']=ids[r]
-        for p in players:
-            if 'id' not in p:
-                counter += 1
-                p['id']=counter
-            tid = p['id']
-            pos = center(p)
-            color = p.pop('color')
-            speed = np.zeros(2)
-            if tid in active:
-                old = active[tid]
-                gap = index-old['index']
-                speed = old['velocity'] + .4*(pos-old['pos'])/gap
-                color = .75*old['color']+.25*color
-            active[tid] = dict(pos=pos,velocity=speed,index=index,color=color,shot=f['shot'])
-            history[tid].append((index,p))
-    for tracklets in history.values():
-        team = int(np.mean([p['team'] for _,p in tracklets])>.5)
-        for i,p in tracklets:
-            p['team']=team
-        for (i,p),(j,q) in zip(tracklets,tracklets[1:]):
-            if j-i in (2,3) and p['xy'] and q['xy'] and dist(p['xy'],q['xy'])<10:
-                for k in range(i+1,j):
-                    if frames[k]['matrix'] and len(frames[k]['players'])<10:
-                        xy = np.array(p['xy'])+(np.array(q['xy'])-p['xy'])*(k-i)/(j-i)
-                        frames[k]['players'].append(dict(team=team,id=p['id'],xy=xy.tolist(),estimated=True))
+def _in_flight(frames, i):
+    if i == 0 or i == len(frames)-1:
+        return False
+    a, b, c = frames[i-1:i+2]
+    if a['shot'] != c['shot'] or not (a['ball'] and b['ball'] and c['ball']):
+        return False
+    # A ball moving quickly through a player's silhouette is not a catch.
+    u, v = np.diff([a['ball'], b['ball'], c['ball']], axis=0) * [1.78, 1]
+    return min(np.linalg.norm(u), np.linalg.norm(v)) > .09 and u @ v > .007
 
 
 def control(frames):
-    """Conservative ball association. Handler proximity is evaluated in image space."""
-    last = last_ball = None
-    seen = -10
-    for i,f in enumerate(frames):
-        if not i or f['shot'] != frames[i-1]['shot']:
-            last = last_ball = None
-            seen = -10
-        balls=f.pop('balls',[])
+    last_ball = None
+    last_seen = -10
+    for i, f in enumerate(frames):
+        if i-last_seen > 3 or not i or f['shot'] != frames[i-1]['shot']:
+            last_ball = None
+        candidates = []
+        for b in f['balls']:
+            nearby = last_ball and dist(last_ball, b[:2]) < .08
+            if not nearby and _stationary(frames, i, b):
+                continue
+            # Require local support for uncertain observations. A logo or a
+            # face far from the last ball should not cause a possession change.
+            supported = any(
+                dist(b[:2], other[:2]) < .09
+                for j in range(max(0, i-2), min(len(frames), i+3))
+                if j != i and frames[j]['shot'] == f['shot']
+                for other in frames[j]['balls'])
+            if b[2] >= .38 or (supported and (b[2] >= .28 or nearby)):
+                candidates.append(b)
         def merit(b):
-            return b[2] - (.5*min(.6,dist(last_ball,b[:2])) if last_ball and i-seen<=2 else 0)
-        ball = max(balls,key=merit) if balls else None
-        f['ball'] = ball[:2] if ball else None
+            return b[2] - (min(.5, 1.8*dist(last_ball, b[:2])) if last_ball else 0)
+        best = max(candidates, key=merit, default=None)
+        f['ball'] = best[:2] if best else None
+        if best:
+            last_ball, last_seen = f['ball'], i
+
+    seen, last = -10, None
+    for i, f in enumerate(frames):
+        f.pop('balls', None)
+        if not i or f['shot'] != frames[i-1]['shot']:
+            seen, last = -10, None
+        ball = f['ball']
         handler = None
-        if ball:
-            last_ball=ball[:2]
-            ranks=[]
+        if ball and not _in_flight(frames, i):
+            ranks = []
             for p in f['players']:
                 if not p.get('box'):
                     continue
-                a,b,c,d=p['box']
+                a,b,c,d = p['box']
                 dx = (ball[0]-(a+c)/2)*1.78
-                dy = ball[1]-np.clip(ball[1],b+.23*(d-b),d-.12*(d-b))
-                score = np.hypot(dx,dy)/(d-b) - .15*(p['id']==last)
-                ranks.append((score,p['id']))
-            if ranks and min(ranks)[0]<.56:
-                _,handler=min(ranks)
-                seen=i
-        if handler is None and not ball and i-seen<=3 and any(p['id']==last for p in f['players']):
-            handler=last
-            f['inferred']=True
-        f['handler']=handler
-        last=handler
-    for i in range(1,len(frames)-1):
-        a,b,c=frames[i-1:i+2]
-        if a['shot']==c['shot'] and a['handler'] and a['handler']==c['handler']!=b['handler']:
-            if any(p['id']==a['handler'] for p in b['players']):
-                b['handler']=a['handler']
-                b['inferred']=True
+                dy = ball[1]-np.clip(ball[1], b+.23*(d-b), d-.12*(d-b))
+                score = np.hypot(dx,dy)/(d-b) - .2*(p['id']==last)
+                ranks.append((score, p['id']))
+            if ranks and min(ranks)[0] < .56:
+                _, handler = min(ranks)
+                seen = i
+        elif not ball and last is not None and i-seen <= 3:
+            if any(p['id']==last for p in f['players']):
+                handler = last
+                f['inferred'] = True
+        f['handler'] = last = handler
+
+    # Bridge short, contradictory assignments between two directly observed
+    # touches. Never extend a chain of inferred touches or fill a flying ball.
+    for i, f in enumerate(frames):
+        if f['handler'] is None or f.get('inferred'):
+            continue
+        for j in range(i+2, min(i+5, len(frames))):
+            end = frames[j]
+            if end['shot'] != f['shot'] or end['handler'] != f['handler'] or end.get('inferred'):
+                continue
+            if all(not _in_flight(frames, k) and
+                   any(p['id']==f['handler'] for p in frames[k]['players']) for k in range(i+1,j)):
+                for middle in frames[i+1:j]:
+                    if middle['handler'] != f['handler']:
+                        middle.update(handler=f['handler'], inferred=True)
+            break

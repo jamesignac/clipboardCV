@@ -85,12 +85,14 @@ def detect(net, frame):
     boxes, logits = net.run(None, {"input": tensor(frame)})
     boxes = corners(boxes[0])
     candidates = []
-    for kind, labels, threshold in [('player', [4, 5, 6, 7, 8], .32), ('ball', [1], .18)]:
+    for kind, labels, threshold in [('player', [4, 5, 6, 7, 8], .18), ('ball', [1], .18)]:
         scores = 1 / (1 + np.exp(-logits[0][:, labels].max(1)))
         chosen = []
         for idx in np.argsort(-scores):
             if scores[idx] < threshold:
                 break
+            if kind == 'player' and logits[0, idx, 9] > logits[0, idx, labels].max():
+                continue
             if chosen and overlap(boxes[[idx]], boxes[chosen]).max() > .60:
                 continue
             chosen.append(idx)
