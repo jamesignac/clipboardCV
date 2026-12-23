@@ -113,12 +113,49 @@ function marker(p, xy, offense, handler, inferred, selected, screen) {
     ${screen ? screenSymbol(screen,p.id,color) : playerSymbol(p.id,attacking,color)}</g>`
 }
 
+// Rebuild from the film time, so seeking backward never reveals a future position.
+function lastSeen(frames, index, offense) {
+  const frame = frames[index]
+  const mapped = frame.players.filter(p => p.xy)
+  if (mapped.length >= 10 || offense == null) return []
+  const counts = [0,0], seen = new Set(), candidates = new Map()
+  for (const p of mapped) {
+    counts[p.team]++
+    seen.add(p.id)
+  }
+  for (let i=index-1; i>=0; i--) {
+    const past = frames[i], age = frame.t - past.t
+    if (age > 3 || past.shot !== frame.shot) break
+    for (const p of past.players) {
+      if (seen.has(p.id) || !p.xy || p.estimated) continue
+      if (!candidates.has(p.id)) candidates.set(p.id,{p,age,observations:0})
+      candidates.get(p.id).observations++
+    }
+  }
+  const result = []
+  for (const {p,age,observations} of candidates.values()) {
+    if (observations < 3 || counts[p.team] >= 5 || mapped.length+result.length >= 10) continue
+    const [x,y] = p.xy
+    if (mapped.some(q => q.team === p.team && Math.hypot(q.xy[0]-x,q.xy[1]-y) < 3)) continue
+    const ageY = y > 47 || mapped.some(q => Math.hypot(q.xy[0]-x,q.xy[1]-y-3) < 3) ? -2.6 : 3.6
+    counts[p.team]++
+    const color = p.team === offense ? blue : red
+    result.push(`<g class="last-seen" transform="translate(${x} ${y})" opacity=".7">
+      <title>Track ${p.id} · Last seen ${age.toFixed(1)} s ago</title>
+      <circle r="1.85" fill="#fff8ed" stroke="${color}" stroke-width=".32" stroke-dasharray=".85 .6"/>
+      <text y=".65" fill="${color}" font-family="Arial,sans-serif" font-size="1.95" font-weight="700" text-anchor="middle">${p.id}</text>
+      <text y="${ageY}" fill="#172436" stroke="#fff8ed" stroke-width=".52" paint-order="stroke" font-family="Arial,sans-serif"
+        font-size="1.6" font-weight="700" text-anchor="middle">${age.toFixed(1)}s</text></g>`)
+  }
+  return result
+}
+
 export function initCourt(board, overlay) {
   drawFloor(board, 'wood')
   board.insertAdjacentHTML('beforeend','<g id="paths"></g><g id="markers"></g>')
   const paths = board.querySelector('#paths'), markers = board.querySelector('#markers')
-  let last
-  return ({frames, offense}, time, index, selected, trails, labels, screens) => {
+  let last, oldTeam, oldShow, missing = []
+  return ({frames, offense}, time, index, selected, trails, labels, screens, showLast) => {
     const f = frames[index], next = frames[index+1]
     const blend = next && next.shot === f.shot ? (time-f.t)/(next.t-f.t) : 0
     const elements = [], setters = [], lines = [], tags = []
@@ -149,13 +186,17 @@ export function initCourt(board, overlay) {
       }
     }
     elements.push(...setters)
-    markers.innerHTML = elements.join('')
     paths.innerHTML = lines.join('')
     overlay.innerHTML = tags.join('')
-    if (last !== f) {
+    if (last !== f || oldShow !== showLast || oldTeam !== team) {
+      missing = showLast ? lastSeen(frames,index,team) : []
       document.querySelector('#missing').hidden = !!f.matrix
-      document.querySelector('#players-count').textContent = `${elements.length} mapped · ${f.players.filter(p=>!p.estimated).length} detected`
+      document.querySelector('#players-count').textContent = `${elements.length} mapped · ${f.players.filter(p=>!p.estimated).length} detected` +
+        (missing.length ? ` · ${missing.length} last seen` : '')
       last = f
+      oldTeam = team
+      oldShow = showLast
     }
+    markers.innerHTML = missing.join('') + elements.join('')
   }
 }

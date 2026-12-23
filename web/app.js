@@ -45,9 +45,10 @@ function render(force=false) {
   $('now').textContent = clock(time)
   $('seek').value = time
   $('seek').style.setProperty('--pct', (100*time/film.duration)+'%')
-  paint(doc,time,index,selected,$('trails').checked,$('labels').checked,screens)
+  paint(doc,time,index,selected,$('trails').checked,$('labels').checked,screens,$('last-seen').checked)
 }
 function seek(time) {
+  if (loading || !Number.isFinite(film.duration)) return
   film.pause()
   film.currentTime = Math.max(0, Math.min(time, film.duration))
   render(true)
@@ -72,7 +73,7 @@ $('next').onclick = () => seek(doc.frames[Math.min(doc.frames.length-1,index+1)]
 $('speed').onchange = e => { film.playbackRate = parseFloat(e.target.value) }
 $('loop').onchange = e => { film.loop = e.target.checked }
 $('seek').oninput = e => seek(+e.target.value)
-for (const id of ['trails','labels']) $(id).onchange = () => render()
+for (const id of ['trails','labels','last-seen']) $(id).onchange = () => render()
 for (const id of ['labels-layer','board']) $(id).onpointerdown = e => {
   const target = e.target.closest('[data-id]')
   if (target) {

@@ -188,3 +188,35 @@ def test_screen_unknown_direction_and_camera_cut(browser_page):
     page.locator("#next").click()
     expect(page.locator("#markers .screen-mark")).to_have_count(0)
     expect(page.locator("#markers [data-id='1'] path[stroke='#bc302e']")).to_have_count(1)
+
+
+def test_last_seen_is_display_only_and_expires(browser_page):
+    page = browser_page
+    frames = [dict(t=i/8, shot=int(i>=33), offense=0, matrix=[1],
+                   players=[dict(id=1, team=0, xy=[24,20])] if i<4 or 29<=i<33 else [])
+              for i in range(35)]
+    page.route("**/api/sample/tracks.json", lambda route: route.fulfill(json={"frames":frames, "events":[]}))
+    page.reload()
+    expect(page.locator("#play")).to_be_enabled()
+    def seek(t):
+        page.locator("#seek").evaluate("(s,t)=>{s.value=t;s.dispatchEvent(new Event('input'))}",t)
+    stale = page.locator("#board .last-seen")
+    seek(1)
+    expect(stale).to_have_count(1)
+    expect(stale).to_have_attribute("transform", "translate(24 20)")
+    expect(page.locator("#player")).to_be_disabled()
+    expect(page.locator("#players-count")).to_contain_text("0 detected")
+    page.locator("#last-seen").uncheck()
+    expect(stale).to_have_count(0)
+    page.locator("#last-seen").check()
+    expect(stale).to_have_count(1)
+    seek(3.5)
+    expect(stale).to_have_count(0)
+    seek(4.125)
+    expect(stale).to_have_count(0)
+    seek(1)
+    expect(stale).to_have_count(1)
+    page.locator("#export").click()
+    with page.expect_download() as download:
+        page.locator("#json-export").click()
+    assert json.loads(download.value.path().read_text())["frames"][8]["players"] == []

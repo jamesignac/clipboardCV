@@ -1,5 +1,5 @@
 """Associate detections within one camera shot, never across a cut."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from itertools import combinations
 from math import dist
@@ -53,24 +53,26 @@ class Track:
             self.velocity *= .65
         self.position += self.velocity
 
-    def cost(self, p, gap):
+    def cost(self, p, gap, check_court=True):
         delta = (_center(p) - self.position) * [1.78, 1]
         distance = np.linalg.norm(delta)
         height = p['box'][3] - p['box'][1]
         scale = max(.08, (self.height + height) / 2)
         if distance > scale * min(1.15, .55 + .12*gap):
             return 10.
-        if self.xy and p['xy'] and dist(self.xy, p['xy']) > 4 + 3.5*gap:
+        if check_court and self.xy and p['xy'] and dist(self.xy, p['xy']) > 4 + 3.5*gap:
             return 10.
         appearance = dist(p['color'], self.color) / 255
         if appearance > .32 and p['team'] != self.team:
+            if gap >= 4 and appearance > .45:
+                return 10.
             appearance += .3
         uncertainty = min(2.4, 1 + .32*(gap-1))
         return (distance/(scale*uncertainty) + .7*appearance + .24*abs(height-self.height)/scale
                 + .025*(gap-1) + .13*(1-p['score']))
 
 
-def _associate(active, players, index):
+def _associate(active, players, index, check_court=True):
     if not active or not players:
         return {}
     ids = list(active)
@@ -81,7 +83,7 @@ def _associate(active, players, index):
     for row, tid in enumerate(ids):
         tr = active[tid]
         for col, p in enumerate(players):
-            costs[row, col] = tr.cost(p, index - tr.index)
+            costs[row, col] = tr.cost(p, index - tr.index, check_court)
     rows, cols = linear_sum_assignment(costs)
     return {int(c): ids[r] for r, c in zip(rows, cols) if c < len(players) and costs[r,c] < unmatched}
 
@@ -117,6 +119,78 @@ def _resolve_crossings(frames, history):
                     p['id'] = tid
 
 
+def _lineup_teams(frames, history):
+    """Use repeated full lineups only to break a weak, isolated jersey vote."""
+    votes = {tid: sum(p['team'] for _, p in rows)/len(rows) for tid, rows in history.items()}
+    teams = {tid: int(v > .5) for tid, v in votes.items()}
+    lineups = Counter(tuple(sorted(p['id'] for p in f['players'])) for f in frames
+                      if len(f['players']) == 10)
+    for ids, count in lineups.most_common():
+        dark = sum(teams[k] for k in ids)
+        if count < 5 or dark not in (4, 6):
+            continue
+        majority = int(dark == 6)
+        uncertain = [k for k in ids if teams[k] == majority and abs(votes[k]-.5) < .25]
+        if len(uncertain) == 1:
+            teams[uncertain[0]] = 1-majority
+    return teams
+
+
+def _reconnect(frames, history, teams):
+    """Join separated track fragments only when both ends have a clear best match."""
+    candidates = defaultdict(list)
+    starts = defaultdict(list)
+    for tid, rows in history.items():
+        if len(rows) >= 4:
+            starts[rows[0][0]].append(tid)
+    for old, rows in history.items():
+        i, last = rows[-1]
+        if len(rows) < 4 or not last['xy']:
+            continue
+        for j in range(i+4, min(i+26, len(frames))):
+            if frames[j]['shot'] != frames[i]['shot']:
+                break
+            for new in starts.get(j, ()):
+                first = history[new][0][1]
+                if teams[old] != teams[new] or not first['xy']:
+                    continue
+                distance = dist(last['xy'], first['xy'])
+                if distance > 4 + 1.5*(j-i):
+                    continue
+                # Compare short forward and backward projections. Longer gaps
+                # carry more uncertainty, so don't extrapolate the full path.
+                prev, following = rows[-4], history[new][3]
+                cost = distance
+                if prev[1]['xy'] and following[1]['xy']:
+                    delta = np.subtract(first['xy'],last['xy'])
+                    v = np.subtract(last['xy'],prev[1]['xy'])/(i-prev[0])
+                    w = np.subtract(following[1]['xy'],first['xy'])/(following[0]-j)
+                    if max(np.linalg.norm(v),np.linalg.norm(w)) <= 4:
+                        cost = np.linalg.norm(delta - min(5,(j-i)/2)*(v+w))
+                if cost > 16:
+                    continue
+                cost += .5*(j-i)
+                candidates[old].append((cost,new))
+    incoming = defaultdict(list)
+    for old, options in candidates.items():
+        for cost, new in options:
+            incoming[new].append((cost,old))
+
+    def clear_best(options):
+        ranked = sorted(options)
+        if len(ranked) == 1 or ranked[1][0]-ranked[0][0] >= 5:
+            return ranked[0][1]
+
+    # Work backwards to include any later fragments in a chain.
+    for old in sorted(candidates, key=lambda k: history[k][-1][0], reverse=True):
+        new = clear_best(candidates[old])
+        if new is not None and clear_best(incoming[new]) == old:
+            rows = history.pop(new)
+            for _, p in rows:
+                p['id'] = old
+            history[old].extend(rows)
+
+
 def track(frames):
     observations = [p for f in frames for p in f['players']]
     if not observations:
@@ -139,7 +213,16 @@ def track(frames):
         matches = {}
         for candidates in (strong, weak):
             remaining = {k: v for k, v in active.items() if k not in matches.values()}
-            pairs = _associate(remaining, [players[c] for c in candidates], index)
+            group = [players[c] for c in candidates]
+            pairs = _associate(remaining, group, index)
+            # A fresh homography after a pan can move the entire lineup in
+            # court coordinates while the image tracks remain continuous.
+            if (candidates is strong and f.get('mapping') == 'auto' and
+                    len(group) >= 3 and len(pairs) < len(group)/2):
+                recent = {k:v for k,v in remaining.items() if v.index == index-1}
+                retry = _associate(recent, group, index, check_court=False)
+                if len(retry) >= max(3, .7*len(group)):
+                    pairs = retry
             matches.update({candidates[c]: tid for c, tid in pairs.items()})
         # Only established identities may use low-confidence detections.
         order = sorted(range(len(players)), key=lambda c: (c not in matches, -players[c]['score']))
@@ -169,12 +252,14 @@ def track(frames):
         f['players'] = kept
 
     _resolve_crossings(frames, history)
+    teams = _lineup_teams(frames, history)
+    _reconnect(frames, history, teams)
     for tid, records in history.items():
         if len(records) < 3 and max(p['score'] for _, p in records) < .88:
             for index, p in records:
                 frames[index]['players'].remove(p)
             continue
-        team = int(np.mean([p['team'] for _, p in records]) > .5)
+        team = teams[tid]
         for _, p in records:
             p['team'] = team
         for (i, p), (j, q) in zip(records, records[1:]):

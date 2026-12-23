@@ -22,6 +22,13 @@ def assign(frames):
             direct = [v for v in votes if v is not None]
             if direct[:5].count(team) >= 4:
                 starts.append((i,team))
+                # Review the whole shot. A short A-B-A reversal often comes from
+                # the nearest defender being mistaken for the dribbler.
+                if len(starts) >= 3:
+                    k = starts[-2][0]
+                    if (shot[i]['t']-shot[k]['t'] <= .75 and
+                            not any(f.get('corrected') for f in shot[k:i])):
+                        del starts[-2:]
 
         if starts:
             starts[0] = (0,starts[0][1])

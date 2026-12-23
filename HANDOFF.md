@@ -1,8 +1,27 @@
 # Highlight Clipboard — GPU PC handoff
 
-**20 December 2026 · Windows GPU checkpoint · Local film review**
+**23 December 2026 · Windows GPU checkpoint · Local film review**
 
 The goal is to turn one basketball clip into a synchronized, editable overhead X-and-O replay. The requested scope covers phases 1 and 2 plus five action tags from phase 3 — screens, cuts, passes, drives and handoffs. See [research.md](research.md) for the original design and research.
+
+### Player continuity update
+
+X and O encode defense and offense. A possession change swaps those roles for everyone. Team assignments stay fixed per track. Use the Offense selector to lock roles for a single possession. The tracker now checks repeated ten-player lineups for a single uncertain jersey in a 6–4 split and suppresses brief automatic possession reversals lasting up to 0.75 s. Real quick turnovers can also be suppressed. Review those against the film.
+
+**Last seen** shows a numbered dashed marker and elapsed seconds at the last measured spot of an established player for up to three seconds. The marker disappears at camera cuts and when there is no room in the lineup. It is a display aid only, excluded from detection counts, action analysis and JSON tracks. A court SVG captures the visible markers. Reanalyze old uploads to get the new tracking results.
+
+The [SportVU test](tools/sportvu_check.py) reads two January 1, 2016 games from the [historical NBA archive](https://github.com/linouk23/NBA-Player-Movements/tree/f7d4cf2c7e607029abfd5715a0d4073bedae328e/data/2016.NBA.Raw.SportVU.Game.Logs). Run `python -m tools.sportvu_check` for Charlotte–Toronto and `python -m tools.sportvu_check --game dal-mia` for Dallas–Miami. The tool downloads checksum-pinned archives and needs a 7z-capable tar such as Windows bsdtar. Data stays under ignored `data/`.
+
+The check removes duplicate timestamps and samples five-second windows at approximately 8 Hz. It hides two teammates at a time and checks the ID on their first frame back. The boxes and two uniform colors are synthetic. The player trajectories and IDs are real. Charlotte–Toronto informed development. Dallas–Miami provided a separate check. Neither game supplied training weights.
+
+| Hidden time | Correct before (cee5e2d) | Correct after | Wrong previous ID after | No match after |
+|---|---:|---:|---:|---:|
+| 0.5 s | 582/586 | 584/586 | 1 | 1 |
+| 1 s | 434/586 | 561/586 | 6 | 19 |
+| 2 s | 0/586 | 405/586 | 6 | 175 |
+| 3 s | 0/582 | 314/582 | 20 | 248 |
+
+These results isolate identity recovery under ideal team and position inputs. They cannot establish broadcast accuracy. Correspondence still breaks down on fast pans, close-ups and long absences. The tracker deliberately starts fresh after camera cuts.
 
 **The local replay is working.** The original player and court models passed checksum verification and ran on the RTX 4070. The custom Mac detector is absent. The sample uses predictions from the same pipeline as uploaded clips. Automatic possession can now change within a shot. Check the timing and the selected team around turnovers. All five tags still require review.
 

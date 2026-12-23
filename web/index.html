@@ -60,7 +60,10 @@
         <section>
           <div class="row bar">
             <h2><i data-icon="court"></i>Court view</h2>
-            <label class="switch"><input type="checkbox" id="trails" checked>Trails</label>
+            <div class="row">
+              <label class="switch" title="Dashed markers show the last observed position for up to 3 seconds"><input type="checkbox" id="last-seen" checked>Last seen</label>
+              <label class="switch"><input type="checkbox" id="trails" checked>Trails</label>
+            </div>
           </div>
           <div class="stage court">
             <svg id="board" viewBox="-3 -3 100 56" role="img" aria-label="Player positions in feet"></svg>

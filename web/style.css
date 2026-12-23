@@ -145,6 +145,10 @@ progress{width:100%;margin:0 0 16px;accent-color:var(--orange)}
  #calibration .target{max-height:30vh}
 }
 @media(max-width:520px){
+ .views .bar{padding-inline:9px;gap:5px}
+ .views .bar .row{gap:7px}
+ .views .bar h2{font-size:14px;gap:5px}
+ .views .bar .switch{font-size:12px;gap:4px}
  header>.row{flex-wrap:wrap;padding:10px 0;gap:8px}
  header .actions{width:100%}
  header button{flex:1}
