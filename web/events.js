@@ -1,7 +1,9 @@
 import {$, clock, capitalize, film, icon, options} from './ui.js'
+import {directions, screenFacing} from './court.js'
 
 export function timeline(doc, seek, update) {
   const list = $('events'), ticks = $('ticks')
+  const entries = []
   list.replaceChildren()
   ticks.replaceChildren()
   $('count').textContent = doc.events.length
@@ -12,13 +14,16 @@ export function timeline(doc, seek, update) {
     const row = document.createElement('div')
     row.className = 'event'
     const type = capitalize(event.kind)
+    const screen = event.kind === 'screen' ? screenFacing(doc.frames,event) : null
+    const arrow = screen && Number.isFinite(screen.angle) ? ' '+screen.label[0] : ''
+    entries.push({row,event,screen})
     row.innerHTML = `<button class="jump"><span class="clock">${clock(event.start)}</span>
-      <span class="tag ${event.kind}">${type}</span>
-      <span>${event.actors.map(id=>'#'+id).join(' → ')}</span>
+      <span class="tag ${event.kind}">${type}${arrow}</span>
+      <span>${event.actors.map(id=>'#'+id).join(screen ? ' for ' : ' → ')}</span>
       <small>${event.source==='manual'?'Edited':'Suggested'}</small></button>
       <button class="edit bare" aria-label="Edit ${type} at ${clock(event.start)}">${icon('edit')}</button>`
     const jump = row.querySelector('.jump')
-    jump.title = event.evidence || type
+    jump.title = (event.evidence || type) + (screen ? ' · '+screen.label : '')
     jump.onclick = () => seek(event.start)
     row.querySelector('.edit').onclick = () => edit(doc,event,update)
     list.append(row)
@@ -30,6 +35,7 @@ export function timeline(doc, seek, update) {
     ticks.append(tick)
   }
   $('add').onclick = () => edit(doc,null,update)
+  return entries
 }
 
 function edit(doc,event,update) {
@@ -44,8 +50,17 @@ function edit(doc,event,update) {
   $('end').value = event?.end ?? Math.min(film.duration, +$('start').value+.5)
   options($('actor'),ids,event?.actors[0],'Unassigned')
   options($('partner'),ids,event?.actors[1],'Unassigned')
+  $('facing').replaceChildren(new Option('Auto · Estimate from defender',''),
+    ...directions.map((label,i) => new Option(label,i*45)))
+  $('facing').value = event?.screenAngle ?? ''
   const single = () => ['drive','cut'].includes($('kind').value)
-  $('kind').onchange = () => { $('partner-label').hidden = single() }
+  $('kind').onchange = () => {
+    const screen = $('kind').value === 'screen'
+    $('partner-label').hidden = single()
+    $('actor-name').textContent = screen ? 'Screener' : 'Player'
+    $('partner-name').textContent = screen ? 'Using screen' : 'Partner'
+    $('facing-label').hidden = !screen
+  }
   $('kind').onchange()
   function finish(replacement) {
     const events = doc.events.filter(e => e !== event)
@@ -67,7 +82,9 @@ function edit(doc,event,update) {
     if (end < start) $('end').setCustomValidity('End must be at or after start.')
     if (b && (!a || a===b)) $('actor').setCustomValidity('Choose a distinct first player.')
     if (!form.reportValidity()) return
-    finish({kind:$('kind').value,start,end,actors:[a,b].filter(Boolean).map(Number),source:'manual'})
+    const action = {kind:$('kind').value,start,end,actors:[a,b].filter(Boolean).map(Number),source:'manual'}
+    if (action.kind === 'screen' && $('facing').value !== '') action.screenAngle = +$('facing').value
+    finish(action)
   }
   dialog.showModal()
 }

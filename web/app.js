@@ -5,7 +5,7 @@ import {setupCalibration} from './calibrate.js'
 
 const paint = initCourt($('board'), $('labels-layer'))
 let doc, original, selected, index = -1, url, key, previous = [], busy = false
-let animation, loading = false
+let animation, loading = false, entries = []
 
 function inspect(frame) {
   $('offense').options[0].textContent = frame.offense == null ? 'Auto · Unknown' :
@@ -31,20 +31,21 @@ function render(force=false) {
   if (force || current !== index) {
     index = current
     inspect(doc.frames[index])
-    const events = []
-    Array.from($('events').children).forEach((row,i) => {
-      const e = doc.events[i]
-      if (!e) return
-      const active = time >= e.start && time <= e.end
-      row.classList.toggle('live',active)
-      if (active) events.push(capitalize(e.kind))
-    })
-    $('current').textContent = events.join(' · ')
   }
+  const events = [], screens = new Map()
+  for (const {row,event,screen} of entries) {
+    const active = time >= event.start && time <= event.end && (!screen || screen.shot === doc.frames[index].shot)
+    row.classList.toggle('live',active)
+    if (!active) continue
+    events.push(screen ? 'Screen · '+screen.label : capitalize(event.kind))
+    if (screen) screens.set(event.actors[0],screen)
+  }
+  const currentLabel = events.join(' · ')
+  if ($('current').textContent !== currentLabel) $('current').textContent = currentLabel
   $('now').textContent = clock(time)
   $('seek').value = time
   $('seek').style.setProperty('--pct', (100*time/film.duration)+'%')
-  paint(doc,time,index,selected,$('trails').checked,$('labels').checked)
+  paint(doc,time,index,selected,$('trails').checked,$('labels').checked,screens)
 }
 function seek(time) {
   film.pause()
@@ -92,7 +93,7 @@ function refresh() {
   $('offense').value = doc.offense ?? ''
   $('basket').value = doc.basket ?? ''
   $('undo').disabled = !previous.length
-  timeline(doc,seek,update)
+  entries = timeline(doc,seek,update)
   render(true)
 }
 function update(next, remember=true) {

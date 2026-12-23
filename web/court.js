@@ -36,20 +36,81 @@ export function frameAt(frames, time) {
   return lo
 }
 
-function marker(p, xy, offense, handler, inferred, selected) {
-  const attacking = p.team === offense
-  const ring = handler === p.id
-  const color = attacking ? blue : red
-  return `<g data-id="${p.id}" transform="translate(${xy.join(' ')})" opacity="${p.estimated ? .45 : 1}">
-    <title>Track ${p.id}${ring ? ' · handler' : ''}</title>
-    ${selected === p.id ? '<circle r="2.7" stroke="#152637" stroke-width=".3" fill="none" stroke-dasharray=".55 .45"/>' : ''}
-    ${ring ? `<circle r="2.2" stroke="#ee7900" stroke-width=".5" fill="none" stroke-dasharray="${inferred ? '.8 .35':'none'}"/>` : ''}
-    ${attacking ? `<circle r="1.72" stroke="white" stroke-width=".22" fill="${color}"/>` :
+export const directions = ['→ Right','↘ Down-right','↓ Down','↙ Down-left','← Left','↖ Up-left','↑ Up','↗ Up-right']
+
+function defenderAngle(players, setter, runner) {
+  if (!setter || setter.estimated) return null
+  const gap = (a,b) => Math.hypot(a.xy[0]-b.xy[0], a.xy[1]-b.xy[1])
+  let best = Infinity, angle = null
+  for (const p of players) {
+    if (p.team === setter.team || p === runner || p.estimated) continue
+    const distance = gap(p,setter)
+    // Use the classifier's proximity limit and favor defenders near both players.
+    if (distance < .5 || distance > 6.5) continue
+    const score = distance + (runner && !runner.estimated ? gap(p,runner) : 0)
+    if (score < best) {
+      best = score
+      angle = Math.atan2(p.xy[1]-setter.xy[1], p.xy[0]-setter.xy[0]) * 180 / Math.PI
+    }
+  }
+  return angle
+}
+
+export function screenFacing(frames, event) {
+  // Anchor the angle and ID to the encounter so they don't jump during playback.
+  const start = frames[frameAt(frames, event.start)]
+  const players = start.players.filter(p => p.xy)
+  const [setter, runner] = event.actors.map(id => players.find(p => p.id === id))
+  const angle = event.screenAngle ?? defenderAngle(players, setter, runner)
+  if (!Number.isFinite(angle)) return {shot:start.shot, label:'Direction unknown', offset:[0,0]}
+  const label = directions[(Math.round(angle / 45)+8)%8]
+  // Prefer the stem end, then either flank if another player occupies that spot.
+  let offset, clearance = -1
+  for (const shift of [0,65,-65]) {
+    const r = (angle+shift) * Math.PI / 180
+    const dx = -3.1*Math.cos(r), dy = -3.1*Math.sin(r)
+    const gap = setter ? Math.min(...players.filter(p => p !== setter).map(p =>
+      Math.hypot(setter.xy[0]+dx-p.xy[0], setter.xy[1]+dy-p.xy[1]))) : Infinity
+    if (gap > clearance) {
+      clearance = gap
+      offset = [dx,dy]
+    }
+    if (clearance >= 3.4) break
+  }
+  return {angle, label, offset, shot:start.shot}
+}
+
+function screenSymbol({angle,offset}, id, color) {
+  const known = Number.isFinite(angle)
+  const path = 'M.65 -2.05V2.05M.65 0H-2'
+  return `${known ? `<g class="screen-mark" transform="rotate(${angle})" stroke-linecap="round">
+      <path d="${path}" stroke="white" stroke-width="1.38"/>
+      <path d="${path}" stroke="#6f3385" stroke-width=".85"/>
+    </g>` : ''}
+    <g transform="translate(${offset.join(' ')})">
+      <circle r="1.45" stroke="white" stroke-width=".24" fill="${known ? color : '#6f3385'}"/>
+      <text y=".6" font-family="Arial,sans-serif" font-size="1.8" font-weight="700" text-anchor="middle" fill="white">${id}</text>
+    </g>`
+}
+
+function playerSymbol(id, attacking, color) {
+  return `${attacking ? `<circle r="1.72" stroke="white" stroke-width=".22" fill="${color}"/>` :
       `<path stroke-linecap="round" stroke="white" stroke-width="1.65" d="M-1.16-1.16l2.32 2.32m0-2.32l-2.32 2.32"/>
        <path stroke-linecap="round" stroke="${color}" stroke-width="1.2" d="M-1.16-1.16l2.32 2.32m0-2.32l-2.32 2.32"/>`}
     <text x="${attacking ? 0 : 1.95}" y="${attacking ? .65 : -1.45}" font-family="Arial,sans-serif"
       font-weight="700" font-size="1.95" text-anchor="middle" fill="${attacking?'white':'#761d20'}"
-      stroke="#fff2da" stroke-width="${attacking?0:.48}" paint-order="stroke">${p.id}</text></g>`
+      stroke="#fff2da" stroke-width="${attacking?0:.48}" paint-order="stroke">${id}</text>`
+}
+
+function marker(p, xy, offense, handler, inferred, selected, screen) {
+  const attacking = p.team === offense
+  const ring = handler === p.id
+  const color = attacking ? blue : red
+  return `<g data-id="${p.id}" transform="translate(${xy.join(' ')})" opacity="${p.estimated ? .45 : 1}">
+    <title>Track ${p.id}${ring ? ' · handler' : ''}${screen ? ' · Screen · '+screen.label : ''}</title>
+    ${selected === p.id ? '<circle r="2.7" stroke="#152637" stroke-width=".3" fill="none" stroke-dasharray=".55 .45"/>' : ''}
+    ${ring ? `<circle r="2.2" stroke="#ee7900" stroke-width=".5" fill="none" stroke-dasharray="${inferred ? '.8 .35':'none'}"/>` : ''}
+    ${screen ? screenSymbol(screen,p.id,color) : playerSymbol(p.id,attacking,color)}</g>`
 }
 
 export function initCourt(board, overlay) {
@@ -57,17 +118,20 @@ export function initCourt(board, overlay) {
   board.insertAdjacentHTML('beforeend','<g id="paths"></g><g id="markers"></g>')
   const paths = board.querySelector('#paths'), markers = board.querySelector('#markers')
   let last
-  return ({frames, offense}, time, index, selected, trails, labels) => {
+  return ({frames, offense}, time, index, selected, trails, labels, screens) => {
     const f = frames[index], next = frames[index+1]
     const blend = next && next.shot === f.shot ? (time-f.t)/(next.t-f.t) : 0
-    const elements = [], lines = [], tags = []
+    const elements = [], setters = [], lines = [], tags = []
     const mix = (a,b) => b && blend ? a.map((v,i) => v+(b[i]-v)*blend) : a
     const team = offense ?? f.offense
     for (const p of f.players) {
       const q = blend ? next.players.find(player => player.id === p.id) : null
       if (p.xy) {
         const xy = mix(p.xy, q?.xy)
-        elements.push(marker(p,xy,team,f.handler,f.inferred,selected))
+        const screen = screens.get(p.id)
+        const symbol = marker(p,xy,team,f.handler,f.inferred,selected,screen)
+        if (screen) setters.push(symbol)
+        else elements.push(symbol)
         if (trails) {
           const points = [xy]
           for (let j = index - 1; j >= 0 && f.t - frames[j].t <= .875; j--) {
@@ -84,6 +148,7 @@ export function initCourt(board, overlay) {
         tags.push(`<button tabindex="-1" aria-label="Track ${p.id}" data-id="${p.id}" class="pip ${p.team===team?'':'def'} ${selected===p.id?'active':''} ${f.handler===p.id?'has':''}" style="left:${(x+r)*50}%;top:${Math.max(8,y*100-1)}%">${p.id}</button>`)
       }
     }
+    elements.push(...setters)
     markers.innerHTML = elements.join('')
     paths.innerHTML = lines.join('')
     overlay.innerHTML = tags.join('')

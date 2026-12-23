@@ -135,3 +135,56 @@ def test_automatic_offense_changes_within_one_shot(browser_page):
     page.locator("#next").click()
     expect(page.locator("#offense option").first).to_have_text("Auto · Dark")
     expect(page.locator("#markers [data-id='1'] path[stroke='#bc302e']")).to_have_count(1)
+
+
+def test_screen_faces_defender_and_can_be_corrected(browser_page):
+    page = browser_page
+    frames = [dict(t=i/8, shot=0, offense=0, matrix=[1], players=[
+        dict(id=1, team=0, xy=[30, 20]), dict(id=2, team=0, xy=[32, 24]),
+        dict(id=3, team=1, xy=[34 if i == 1 else 26, 20])]) for i in range(4)]
+    events = [dict(kind="screen", start=.125, end=.25, actors=[1, 2], source="suggested")]
+    page.route("**/api/sample/tracks.json", lambda route: route.fulfill(json={"frames":frames, "events":events}))
+    page.reload()
+    expect(page.locator("#play")).to_be_enabled()
+    screen = page.locator("#markers [data-id='1'] .screen-mark")
+    expect(screen).to_have_count(0)
+    page.locator("#events .jump").click()
+    expect(screen).to_have_attribute("transform", "rotate(0)")
+    expect(page.locator("#markers .screen-mark")).to_have_count(1)
+    expect(page.locator("#markers [data-id='1'] text")).to_have_text("1")
+    page.locator("#next").click()
+    expect(screen).to_have_attribute("transform", "rotate(0)")
+    page.locator("#next").click()
+    expect(screen).to_have_count(0)
+    page.locator("#events .edit").click()
+    page.get_by_label("Screen faces").select_option("270")
+    page.locator("#save-event").click()
+    page.reload()
+    page.locator("#events .jump").click()
+    expect(screen).to_have_attribute("transform", "rotate(270)")
+    page.locator("#export").click()
+    with page.expect_download() as download:
+        page.locator("#svg-export").click()
+    assert 'class="screen-mark" transform="rotate(270)"' in download.value.path().read_text(encoding="utf-8")
+    page.locator("#events .edit").click()
+    page.locator("#remove").click()
+    expect(screen).to_have_count(0)
+
+
+def test_screen_unknown_direction_and_camera_cut(browser_page):
+    page = browser_page
+    frames = [dict(t=i/8, shot=i, offense=0, matrix=[1], players=[
+        dict(id=1, team=1, xy=[30, 20]), dict(id=2, team=0, xy=[32, 20], estimated=True)])
+        for i in range(2)]
+    events = [dict(kind="screen", start=0, end=.5, actors=[1], source="manual")]
+    page.route("**/api/sample/tracks.json", lambda route: route.fulfill(json={"frames":frames, "events":events}))
+    page.reload()
+    expect(page.locator("#current")).to_contain_text("Direction unknown")
+    expect(page.locator("#markers .screen-mark")).to_have_count(0)
+    page.locator("#events .edit").click()
+    page.get_by_label("Screen faces").select_option("0")
+    page.locator("#save-event").click()
+    expect(page.locator("#markers [data-id='1'] .screen-mark")).to_have_attribute("transform", "rotate(0)")
+    page.locator("#next").click()
+    expect(page.locator("#markers .screen-mark")).to_have_count(0)
+    expect(page.locator("#markers [data-id='1'] path[stroke='#bc302e']")).to_have_count(1)
