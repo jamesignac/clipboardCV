@@ -113,11 +113,11 @@ function marker(p, xy, offense, handler, inferred, selected, screen) {
     ${screen ? screenSymbol(screen,p.id,color) : playerSymbol(p.id,attacking,color)}</g>`
 }
 
-// Rebuild from the film time, so seeking backward never reveals a future position.
-function lastSeen(frames, index, offense) {
+// Missing markers are display-only. Rebuild from film time even when stepping backward.
+function missingMarkers(frames, index, offense, mode, blend, mix) {
   const frame = frames[index]
   const mapped = frame.players.filter(p => p.xy)
-  if (mapped.length >= 10 || offense == null) return []
+  if (mode === 'off' || mapped.length >= 10 || offense == null) return {svg:'',summary:''}
   const counts = [0,0], seen = new Set(), candidates = new Map()
   for (const p of mapped) {
     counts[p.team]++
@@ -125,7 +125,7 @@ function lastSeen(frames, index, offense) {
   }
   for (let i=index-1; i>=0; i--) {
     const past = frames[i], age = frame.t - past.t
-    if (age > 3 || past.shot !== frame.shot) break
+    if (age > 3.25 || past.shot !== frame.shot) break
     for (const p of past.players) {
       if (seen.has(p.id) || !p.xy || p.estimated) continue
       if (!candidates.has(p.id)) candidates.set(p.id,{p,age,observations:0})
@@ -133,29 +133,45 @@ function lastSeen(frames, index, offense) {
     }
   }
   const result = []
+  let predicted = 0
   for (const {p,age,observations} of candidates.values()) {
-    if (observations < 3 || counts[p.team] >= 5 || mapped.length+result.length >= 10) continue
-    const [x,y] = p.xy
+    if (age > 3 || observations < 3 || counts[p.team] >= 5 || mapped.length+result.length >= 10) continue
+    const prediction = mode === 'predict' && frame.projections?.find(q => q.id === p.id && q.team === p.team)
+    const next = frames[index+1]
+    const target = prediction && blend && (next.players.find(q => q.id === p.id && q.xy) ||
+      next.projections?.find(q => q.id === p.id))
+    const [x,y] = prediction ? mix(prediction.xy,target?.xy) : p.xy
     if (mapped.some(q => q.team === p.team && Math.hypot(q.xy[0]-x,q.xy[1]-y) < 3)) continue
-    const ageY = y > 47 || mapped.some(q => Math.hypot(q.xy[0]-x,q.xy[1]-y-3) < 3) ? -2.6 : 3.6
+    // Keep the estimate anchored at the true diagram position even when an
+    // observed player's marker would cover its number.
+    const open = (a,b) => a >= 0 && a <= 94 && b >= 0 && b <= 50 &&
+      mapped.every(q => Math.hypot(q.xy[0]-a,q.xy[1]-b) >= 3.8)
+    const [dx,dy] = [[0,0],[4,0],[-4,0],[0,-4],[0,4]].find(([u,v]) => open(x+u,y+v)) || [0,0]
+    const ageY = open(x+dx,y+dy+3) ? 3.6 : -2.6
     counts[p.team]++
     const color = p.team === offense ? blue : red
-    result.push(`<g class="last-seen" transform="translate(${x} ${y})" opacity=".7">
-      <title>Track ${p.id} · Last seen ${age.toFixed(1)} s ago</title>
+    const label = prediction ? (prediction.kind === 'bridge' ? 'Estimated between observations' : 'Forecast') : 'Last seen'
+    if (prediction) predicted++
+    result.push(`<g class="${prediction?'prediction':'last-seen'}" transform="translate(${x} ${y})" opacity=".78">
+      <title>Track ${p.id} · ${label} · ${age.toFixed(1)} s since observation</title>
+      ${prediction ? `<path d="M${p.xy[0]-x} ${p.xy[1]-y}L0 0" stroke="${color}" stroke-width=".3" stroke-dasharray=".5 .55"/>` : ''}
+      ${dx || dy ? `<path d="M0 0L${dx} ${dy}" stroke="${color}" stroke-width=".25"/>` : ''}
+      <g transform="translate(${dx} ${dy})">
       <circle r="1.85" fill="#fff8ed" stroke="${color}" stroke-width=".32" stroke-dasharray=".85 .6"/>
       <text y=".65" fill="${color}" font-family="Arial,sans-serif" font-size="1.95" font-weight="700" text-anchor="middle">${p.id}</text>
       <text y="${ageY}" fill="#172436" stroke="#fff8ed" stroke-width=".52" paint-order="stroke" font-family="Arial,sans-serif"
-        font-size="1.6" font-weight="700" text-anchor="middle">${age.toFixed(1)}s</text></g>`)
+        font-size="1.6" font-weight="700" text-anchor="middle">${prediction?'≈ ':''}${age.toFixed(1)}s</text></g></g>`)
   }
-  return result
+  const stale = result.length-predicted
+  return {svg:result.join(''),summary:(predicted ? ` · ${predicted} predicted` : '') + (stale ? ` · ${stale} last seen` : '')}
 }
 
 export function initCourt(board, overlay) {
   drawFloor(board, 'wood')
   board.insertAdjacentHTML('beforeend','<g id="paths"></g><g id="markers"></g>')
   const paths = board.querySelector('#paths'), markers = board.querySelector('#markers')
-  let last, oldTeam, oldShow, missing = []
-  return ({frames, offense}, time, index, selected, trails, labels, screens, showLast) => {
+  let last
+  return ({frames, offense}, time, index, selected, trails, labels, screens, mode) => {
     const f = frames[index], next = frames[index+1]
     const blend = next && next.shot === f.shot ? (time-f.t)/(next.t-f.t) : 0
     const elements = [], setters = [], lines = [], tags = []
@@ -188,15 +204,14 @@ export function initCourt(board, overlay) {
     elements.push(...setters)
     paths.innerHTML = lines.join('')
     overlay.innerHTML = tags.join('')
-    if (last !== f || oldShow !== showLast || oldTeam !== team) {
-      missing = showLast ? lastSeen(frames,index,team) : []
+    const missing = missingMarkers(frames,index,team,mode,blend,mix)
+    if (last !== f) {
       document.querySelector('#missing').hidden = !!f.matrix
-      document.querySelector('#players-count').textContent = `${elements.length} mapped · ${f.players.filter(p=>!p.estimated).length} detected` +
-        (missing.length ? ` · ${missing.length} last seen` : '')
       last = f
-      oldTeam = team
-      oldShow = showLast
     }
-    markers.innerHTML = missing.join('') + elements.join('')
+    const counts = document.querySelector('#players-count')
+    const summary = `${elements.length} mapped · ${f.players.filter(p=>!p.estimated).length} detected` + missing.summary
+    if (counts.textContent !== summary) counts.textContent = summary
+    markers.innerHTML = missing.svg + elements.join('')
   }
 }

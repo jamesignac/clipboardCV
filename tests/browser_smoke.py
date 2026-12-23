@@ -220,3 +220,20 @@ def test_last_seen_is_display_only_and_expires(browser_page):
     with page.expect_download() as download:
         page.locator("#json-export").click()
     assert json.loads(download.value.path().read_text())["frames"][8]["players"] == []
+
+
+def test_missing_player_prediction_and_last_observation_are_distinct(browser_page):
+    page = browser_page
+    frames = [dict(t=i/8, shot=0, offense=0, matrix=[1],
+                   players=[dict(id=1, team=0, xy=[20+i,20])] if i<4 else []) for i in range(6)]
+    frames[4]['projections'] = [dict(id=1,team=0,xy=[24,20],kind='forecast')]
+    page.route("**/api/sample/tracks.json", lambda route: route.fulfill(json={"frames":frames, "events":[]}))
+    page.reload()
+    expect(page.locator("#play")).to_be_enabled()
+    page.locator("#seek").evaluate("s=>{s.value=.5;s.dispatchEvent(new Event('input'))}")
+    expect(page.locator("#board .prediction")).to_have_attribute("transform","translate(24 20)")
+    expect(page.locator("#players-count")).to_contain_text("1 predicted")
+    expect(page.locator("#player")).to_be_disabled()
+    page.locator("#gap-mode").select_option("last")
+    expect(page.locator("#board .prediction")).to_have_count(0)
+    expect(page.locator("#board .last-seen")).to_have_attribute("transform","translate(23 20)")

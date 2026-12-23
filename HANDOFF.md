@@ -8,18 +8,26 @@ The goal is to turn one basketball clip into a synchronized, editable overhead X
 
 X and O encode defense and offense. A possession change swaps those roles for everyone. Team assignments stay fixed per track. Use the Offense selector to lock roles for a single possession. The tracker now checks repeated ten-player lineups for a single uncertain jersey in a 6–4 split and suppresses brief automatic possession reversals lasting up to 0.75 s. Real quick turnovers can also be suppressed. Review those against the film.
 
-**Last seen** shows a numbered dashed marker and elapsed seconds at the last measured spot of an established player for up to three seconds. The marker disappears at camera cuts and when there is no room in the lineup. It is a display aid only, excluded from detection counts, action analysis and JSON tracks. A court SVG captures the visible markers. Reanalyze old uploads to get the new tracking results.
+**Missing** toggles dashed markers. In Tracking review, choose **Predict movement when possible** or **Last seen only**. The ≈ symbol marks a prediction and the seconds show time since the last observation. The model forecasts up to one second from recent motion or fits a path through a gap of up to three seconds when the player returns. Unreliable history falls back to the last known position for up to three seconds. All modes stop at camera cuts. The SVG captures visible markers. JSON stores predicted coordinates separately under each frame’s optional `projections` array. They never enter handler, possession or action inference. Reanalyze old uploads for updated IDs. Export existing edits first because new results can change the browser storage key.
 
 The [SportVU test](tools/sportvu_check.py) reads two January 1, 2016 games from the [historical NBA archive](https://github.com/linouk23/NBA-Player-Movements/tree/f7d4cf2c7e607029abfd5715a0d4073bedae328e/data/2016.NBA.Raw.SportVU.Game.Logs). Run `python -m tools.sportvu_check` for Charlotte–Toronto and `python -m tools.sportvu_check --game dal-mia` for Dallas–Miami. The tool downloads checksum-pinned archives and needs a 7z-capable tar such as Windows bsdtar. Data stays under ignored `data/`.
 
-The check removes duplicate timestamps and samples five-second windows at approximately 8 Hz. It hides two teammates at a time and checks the ID on their first frame back. The boxes and two uniform colors are synthetic. The player trajectories and IDs are real. Charlotte–Toronto informed development. Dallas–Miami provided a separate check. Neither game supplied training weights.
+The check removes duplicate timestamps and samples five-second windows at approximately 8 Hz. It hides two teammates at a time and checks the ID on their first frame back. The boxes and two uniform colors are synthetic. The player trajectories and IDs are real. Charlotte–Toronto supplied the motion fit. Dallas–Miami was excluded from fitting and used for repeated evaluation.
 
-| Hidden time | Correct before (cee5e2d) | Correct after | Wrong previous ID after | No match after |
+| Hidden time | Correct before (ef59816) | Correct after | Wrong previous ID after | No match after |
 |---|---:|---:|---:|---:|
-| 0.5 s | 582/586 | 584/586 | 1 | 1 |
-| 1 s | 434/586 | 561/586 | 6 | 19 |
-| 2 s | 0/586 | 405/586 | 6 | 175 |
-| 3 s | 0/582 | 314/582 | 20 | 248 |
+| 0.5 s | 584/586 | 584/586 | 1 | 1 |
+| 1 s | 561/586 | 561/586 | 6 | 19 |
+| 2 s | 405/586 | 437/586 | 6 | 143 |
+| 3 s | 314/582 | 344/582 | 16 | 222 |
+
+The [motion and appearance weights](models/continuity.json) run locally with NumPy and OpenCV. The [trainer](tools/train_continuity.py) fits displacement and interpolation coefficients at each gap length. On 5,710 Dallas–Miami player windows, one-second mean position error was 2.77 ft versus 5.76 ft when holding the last position. For three-second gaps with known endpoints, mean error was 1.20 ft versus 2.48 ft with linear interpolation. These are model errors on supplied coordinates before the app’s quality filters.
+
+The small neural matcher compares color distributions in four vertical bands. It uses 11,360 balanced pairs from 24 public BARD clips in 12 games. Cached tracker IDs are noisy training labels. On 6,338 pairs from eight separate games, AUC rose from 0.595 for jersey color alone to 0.740. The model only contributes to same-team matches within a shot. No appearance features are written to the replay. Team voting favors complete crops over clipped uniforms. When a pan disrupts camera calibration, consecutive image centers can restore matches if most players agree and the median error is within a quarter of a player box height.
+
+Run `python -m tools.continuity_check dal-mia` and `python -m tools.continuity_check sample`. The sample uses 472 same-team pairs at manual landmarks (AUC 0.665 to 0.803). Masking two teammates between labeled frames produced 229 correct returns, 35 wrong IDs and 120 misses across 384 trials, versus 221, 42 and 121 before. These trials overlap and the sample informed development. They reuse detected boxes, with no detector rerun on edited pixels.
+
+To refit on this PC, `python -m tools.train_continuity` stages `data/continuity.json`. The original fit uses the pre-change BARD film and track caches in `data/bard/revised` and `data/bard/confirm`. These caches are excluded from Git. Preserve them to reproduce the exact weak labels. The checked-in weights are sufficient to run the app.
 
 These results isolate identity recovery under ideal team and position inputs. They cannot establish broadcast accuracy. Correspondence still breaks down on fast pans, close-ups and long absences. The tracker deliberately starts fresh after camera cuts.
 
@@ -167,7 +175,7 @@ These scores isolate action recognition with supplied inputs. The data has no pa
 
 ## Full video evaluation on December 20
 
-The [benchmark](tools/video_benchmark.py) uses [BARD](https://huggingface.co/datasets/GabrieleGiudici/BARD) by Gabriele Giudici, Andrea Maurino and Paola Zuccolotto and the [E-BARD detection annotations](https://huggingface.co/datasets/GabrieleGiudici/E-BARD-detection) from Gabriele Giudici. Both dataset cards list [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The local benchmark converts clips to silent 24 fps film and samples at 8 Hz. It groups frames by game across the archive folders. The repo stores [clip references and approximate review marks](tools/bard_cases.json). Downloads and generated film stay under ignored `data/bard/`. No user uploads entered this evaluation or any training.
+The [benchmark](tools/video_benchmark.py) uses [BARD](https://huggingface.co/datasets/GabrieleGiudici/BARD) by Gabriele Giudici, Andrea Maurino and Paola Zuccolotto and the [E-BARD detection annotations](https://huggingface.co/datasets/GabrieleGiudici/E-BARD-detection) from Gabriele Giudici. Both dataset cards list [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The local benchmark converts clips to silent 24 fps film and samples at 8 Hz. It groups frames by game across the archive folders. The repo stores [clip references and approximate review marks](tools/bard_cases.json). Downloads and generated film stay under ignored `data/bard/`. No user uploads entered this benchmark or weight fitting. The first 12 games later supplied the appearance model’s training pairs, so reserve other footage for independent evaluation.
 
 The first four games supplied development examples. Eight more games supplied paired steal and assisted-shot clips and 240 manually labeled images. The video results prompted a retry for unbalanced jersey clusters, so those eight games are also diagnostic. The final eight games contributed a separate confirmation set of steal clips. No detector or action weights were fitted to these games.
 

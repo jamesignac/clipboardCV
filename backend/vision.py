@@ -10,6 +10,7 @@ cv2.setNumThreads(1)
 from . import court
 from .detector import MODELS, CUDA, session, detect
 from .tracking import track
+from .continuity import uniform
 
 FPS = 8
 
@@ -109,7 +110,8 @@ def extract(video, progress):
                     if c-a < .09 and d-b < .16:
                         balls.append([(a+c)/2,(b+d)/2,score])
                 elif .045 < d-b < .75 and c-a>.009:
-                    players.append(dict(box=box.tolist(),color=jersey(im,box),score=score))
+                    players.append(dict(box=box.tolist(),color=jersey(im,box),score=score,
+                                        uniform=uniform(im,box)))
             # Keep extra candidates until association so a weak match can
             # outlive a stronger duplicate or official.
             f = dict(t=n/24, shot=shot, players=players[:20], balls=recover_ball(detector,im,balls),

@@ -1,6 +1,6 @@
 """Associate detections within one camera shot, never across a cut."""
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import combinations
 from math import dist
 
@@ -9,6 +9,7 @@ from scipy.cluster.vq import kmeans2
 from scipy.optimize import linear_sum_assignment
 
 from . import court
+from .continuity import similarity, velocity, weights
 
 
 def _team_centers(players):
@@ -88,6 +89,27 @@ def _associate(active, players, index, check_court=True):
     return {int(c): ids[r] for r, c in zip(rows, cols) if c < len(players) and costs[r,c] < unmatched}
 
 
+def _image_retry(active, history, group, index, matched):
+    """Recover a pan from consecutive image centers if both camera fits fail."""
+    projected = {}
+    for tid,tr in active.items():
+        rows = history[tid]
+        if len(rows) < 2 or rows[-2][0] != index-2:
+            continue
+        pos = 2*_center(rows[-1][1]) - _center(rows[-2][1])
+        projected[tid] = replace(tr,position=pos)
+    matches = _associate(projected,group,index,check_court=False)
+    if len(matches) <= matched or len(matches) < max(3,.7*len(group)):
+        return {}
+    errors = [dist(projected[tid].position,_center(group[c]))/projected[tid].height
+              for c,tid in matches.items()]
+    if np.median(errors) > .25:
+        return {}
+    for tid in matches.values():
+        active[tid].position = projected[tid].position
+    return matches
+
+
 def _resolve_crossings(frames, history):
     """Reverse an exchange only when both jerseys change after an overlap."""
     def consensus(rows):
@@ -121,7 +143,15 @@ def _resolve_crossings(frames, history):
 
 def _lineup_teams(frames, history):
     """Use repeated full lineups only to break a weak, isolated jersey vote."""
-    votes = {tid: sum(p['team'] for _, p in rows)/len(rows) for tid, rows in history.items()}
+    votes = {}
+    for tid,rows in history.items():
+        # The torso crop is unreliable during tight zooms and partial detections.
+        whole = [p for _,p in rows if p.get('uniform') is not None and p['score'] >= .6]
+        clear = [p for p in whole if p['xy'] and p['score'] > .8 and p['box'][3]-p['box'][1] < .4]
+        pool = clear if len(clear) >= 8 else whole
+        if len(pool) < 3:
+            pool = [p for _,p in rows]
+        votes[tid] = sum(p['team'] for p in pool)/len(pool)
     teams = {tid: int(v > .5) for tid, v in votes.items()}
     lineups = Counter(tuple(sorted(p['id'] for p in f['players'])) for f in frames
                       if len(f['players']) == 10)
@@ -134,6 +164,11 @@ def _lineup_teams(frames, history):
         if len(uncertain) == 1:
             teams[uncertain[0]] = 1-majority
     return teams
+
+
+def _profile(rows):
+    features = [p['uniform'] for _,p in rows if p.get('uniform') is not None and p['score'] >= .7]
+    return np.mean(features,axis=0) if len(features) >= 3 else None
 
 
 def _reconnect(frames, history, teams):
@@ -157,18 +192,28 @@ def _reconnect(frames, history, teams):
                 distance = dist(last['xy'], first['xy'])
                 if distance > 4 + 1.5*(j-i):
                     continue
-                # Compare short forward and backward projections. Longer gaps
-                # carry more uncertainty, so don't extrapolate the full path.
-                prev, following = rows[-4], history[new][3]
+                # Estimate displacement from the two endpoint velocities. Avoid
+                # extrapolating through calibration jumps or nonconsecutive samples.
+                head, tail = rows[-4:], history[new][:4]
                 cost = distance
-                if prev[1]['xy'] and following[1]['xy']:
+                if (i-head[0][0] == tail[-1][0]-j == 3 and
+                        all(p['xy'] for _,p in head+tail)):
                     delta = np.subtract(first['xy'],last['xy'])
-                    v = np.subtract(last['xy'],prev[1]['xy'])/(i-prev[0])
-                    w = np.subtract(following[1]['xy'],first['xy'])/(following[0]-j)
+                    edges = np.array([[p['xy'] for _,p in rows] for rows in (head,tail)])
+                    v,w = velocity(edges)
                     if max(np.linalg.norm(v),np.linalg.norm(w)) <= 4:
-                        cost = np.linalg.norm(delta - min(5,(j-i)/2)*(v+w))
+                        # Camera jitter makes long extrapolations unstable. Cap
+                        # their influence when either edge changes speed abruptly.
+                        jitter = np.max(np.linalg.norm(np.diff(edges,n=2,axis=1),axis=2))
+                        steps = weights()['motion']['join'][j-i]
+                        if jitter > .5:
+                            steps = min(steps, 10)
+                        cost = np.linalg.norm(delta - steps*(v+w)/2)
                 if cost > 16:
                     continue
+                a,b = _profile(head), _profile(tail)
+                if a is not None and b is not None:
+                    cost += 16*(.5-similarity(a,b))
                 cost += .5*(j-i)
                 candidates[old].append((cost,new))
     incoming = defaultdict(list)
@@ -217,12 +262,15 @@ def track(frames):
             pairs = _associate(remaining, group, index)
             # A fresh homography after a pan can move the entire lineup in
             # court coordinates while the image tracks remain continuous.
-            if (candidates is strong and f.get('mapping') == 'auto' and
-                    len(group) >= 3 and len(pairs) < len(group)/2):
+            if (candidates is strong and index and len(group) >= 3 and len(pairs) < len(group)
+                    and f.get('mapping') in ('auto','flow')):
                 recent = {k:v for k,v in remaining.items() if v.index == index-1}
-                retry = _associate(recent, group, index, check_court=False)
-                if len(retry) >= max(3, .7*len(group)):
-                    pairs = retry
+                if f['mapping'] == 'auto' and len(pairs) < len(group)/2:
+                    retry = _associate(recent, group, index, check_court=False)
+                    if len(retry) >= max(3, .7*len(group)):
+                        pairs = retry
+                if len(recent) > len(pairs):
+                    pairs = _image_retry(recent, history, group, index, len(pairs)) or pairs
             matches.update({candidates[c]: tid for c, tid in pairs.items()})
         # Only established identities may use low-confidence detections.
         order = sorted(range(len(players)), key=lambda c: (c not in matches, -players[c]['score']))
@@ -262,6 +310,7 @@ def track(frames):
         team = teams[tid]
         for _, p in records:
             p['team'] = team
+            p.pop('uniform',None)
         for (i, p), (j, q) in zip(records, records[1:]):
             if j-i in (2, 3) and p['xy'] and q['xy'] and dist(p['xy'], q['xy']) < 10:
                 for k in range(i+1, j):

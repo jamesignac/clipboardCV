@@ -4,6 +4,7 @@ import threading
 from pathlib import Path
 from .vision import normalize, extract, track, control
 from .actions import infer
+from .continuity import project_missing
 
 
 def analyze(folder: Path, progress, stop: threading.Event, *, source=None):
@@ -19,6 +20,7 @@ def analyze(folder: Path, progress, stop: threading.Event, *, source=None):
     track(frames)
     control(frames)
     events = infer(frames)
+    project_missing(frames)
     # Different clips can have identical predictions, especially empty frames.
     with (folder/'film.mp4').open('rb') as film:
         digest = hashlib.file_digest(film, 'sha256').hexdigest()

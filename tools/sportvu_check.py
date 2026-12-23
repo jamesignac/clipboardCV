@@ -58,14 +58,18 @@ def measure_gap(segment, hidden, length):
                    'wrong_id' if after.get(k) in before.values() else 'lost' for k in hidden)
 
 
+def load_game(key):
+    name, game_id, digest = GAMES[key]
+    path = DATA/f'sportvu-{key}.7z'
+    download(path, BASE+f'01.01.2016.{name}.7z', digest)
+    return json.loads(subprocess.check_output(['tar','-xOf',str(path),game_id+'.json']))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--game', choices=GAMES, default='cha-tor')
     args = parser.parse_args()
-    name, game_id, digest = GAMES[args.game]
-    path = DATA/f'sportvu-{args.game}.7z'
-    download(path, BASE+f'01.01.2016.{name}.7z', digest)
-    game = json.loads(subprocess.check_output(['tar','-xOf',str(path),game_id+'.json']))
+    game = load_game(args.game)
     groups = {n:Counter() for n in (4,8,16,24)}
     rng = np.random.default_rng(4070)
     for i,segment in enumerate(windows(game)):

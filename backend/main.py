@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, PositiveInt, mod
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .actions import infer
+from .continuity import project_missing
 from .court import reanchor
 from .detector import ROOT
 from .pipeline import analyze
@@ -89,6 +90,7 @@ def sample(asset: str):
         doc = json.loads((folder/asset).read_text())
         if doc.get('frames'):
             doc['events'] = infer(doc['frames'])
+            project_missing(doc['frames'])
         return JSONResponse(doc, headers={'Cache-Control': 'no-store'})
     return FileResponse(folder/asset, headers={'Cache-Control': 'no-store'})
 
@@ -156,6 +158,7 @@ def review(data:Review):
             reanchor(frames,data.at,data.image,data.court)
         except ValueError as e:
             raise HTTPException(422,str(e))
+    project_missing(frames)
     return dict(frames=frames,events=infer(frames,data.offense,data.basket))
 
 
