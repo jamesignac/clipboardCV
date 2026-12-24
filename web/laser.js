@@ -1,9 +1,17 @@
 // Keep temporary strokes outside the exported board and the saved replay.
 export function setupLaser(button, layer, board, film) {
   layer.setAttribute('viewBox',board.getAttribute('viewBox'))
-  let stroke = null
+  let stroke = null, fade = null
+
+  function stopFade() {
+    if (!fade) return
+    fade.onfinish = null
+    fade.cancel()
+    fade = null
+  }
 
   function clear() {
+    stopFade()
     if (stroke && layer.hasPointerCapture(stroke.id)) layer.releasePointerCapture(stroke.id)
     stroke = null
     layer.replaceChildren()
@@ -47,6 +55,9 @@ export function setupLaser(button, layer, board, film) {
   layer.onpointerdown = e => {
     if (stroke || e.button!==0 || !e.isPrimary) return
     e.preventDefault()
+    // A finished animation can still be waiting for its finish event.
+    if (fade?.playState==='finished') clear()
+    else stopFade()
     layer.setPointerCapture(e.pointerId)
     const group = document.createElementNS(layer.namespaceURI,'g')
     group.innerHTML = '<path/><path/>'
@@ -58,10 +69,9 @@ export function setupLaser(button, layer, board, film) {
   function finish(e) {
     if (stroke?.id!==e.pointerId) return
     if (e.type==='pointerup') draw(e)
-    const {group} = stroke
     stroke = null
-    const fade = group.animate([{opacity:1},{opacity:0}],{delay:650,duration:650,fill:'forwards'})
-    fade.onfinish = () => group.remove()
+    fade = layer.animate([{opacity:1},{opacity:0}],{delay:650,duration:650,fill:'forwards'})
+    fade.onfinish = clear
   }
   layer.onpointerup = layer.onpointercancel = layer.onlostpointercapture = finish
   window.addEventListener('blur',clear)

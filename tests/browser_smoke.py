@@ -324,6 +324,41 @@ def test_laser_draws_during_playback_then_fades_without_saving(browser_page):
     expect(page.locator("#player")).to_have_value("1")
 
 
+def test_laser_resumes_fading_drawing_and_clears_after_last_release(browser_page):
+    page = browser_page
+    expect(page.locator("#play")).to_be_enabled()
+    page.locator("#laser").click()
+    layer = page.locator("#laser-layer")
+    strokes = layer.locator("g")
+    box = layer.bounding_box()
+    x,y = box["x"]+50,box["y"]+60
+    page.mouse.click(x,y)
+    page.mouse.click(x+30,y)
+    expect(strokes).to_have_count(2)
+    # Start the third stroke midway through the fade, even on a slow test machine.
+    layer.evaluate("""layer => {
+      for (const fade of layer.getAnimations({subtree:true})) {
+        fade.pause()
+        fade.currentTime = 975
+      }
+    }""")
+    brightness = "() => +getComputedStyle(document.querySelector('#laser-layer')).opacity * +getComputedStyle(document.querySelector('#laser-layer g')).opacity"
+    assert page.evaluate(brightness) == pytest.approx(.5,abs=.02)
+    page.mouse.move(x+60,y)
+    page.mouse.down()
+    expect(strokes).to_have_count(3)
+    assert page.evaluate(brightness) == 1
+    assert layer.evaluate("el=>el.getAnimations({subtree:true}).length") == 0
+    page.mouse.move(x+80,y+50,steps=4)
+    page.mouse.up()
+    expect(strokes).to_have_count(3)
+    assert layer.evaluate("el=>el.getAnimations({subtree:true}).length") == 1
+    expect(strokes).to_have_count(0,timeout=3000)
+    page.mouse.click(x,y+70)
+    expect(strokes).to_have_count(1)
+    assert page.evaluate(brightness) == 1
+
+
 def test_laser_touch_pen_seek_and_toggle(browser_page):
     page = browser_page
     page.set_viewport_size({"width":375,"height":860})

@@ -10,7 +10,7 @@ The split view uses the browser width. Click the expand icon next to **Pass line
 
 ### Laser pencil
 
-Click **Laser** (the pencil icon on compact screens) or press **L**. Tap to point or drag on the court with a mouse, pen or finger while paused or playing. Once released, each stroke holds for 0.65 seconds and fades over another 0.65 seconds. Seeking clears the marks. Press **Esc** or toggle the pencil off to resume selecting players on the court. [Laser strokes](web/laser.js) live in a separate overlay and never enter saved edits, undo history or exports.
+Click **Laser** (the pencil icon on compact screens) or press **L**. Tap to point or drag on the court with a mouse, pen or finger while paused or playing. After the last release, the whole drawing holds for 0.65 seconds and fades over another 0.65 seconds. Start another stroke before it disappears to restore all marks to full brightness. Once the fade finishes, the next stroke starts a fresh drawing. Seeking clears the marks. Press **Esc** or toggle the pencil off to resume selecting players on the court. [Laser strokes](web/laser.js) live in a separate overlay and never enter saved edits, undo history or exports.
 
 ### Pass line
 
