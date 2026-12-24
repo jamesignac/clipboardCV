@@ -12,6 +12,8 @@ const icons = {
   prev:'M6 5v14M18 5 8 12l10 7z', next:'M18 5v14M6 5l10 7-10 7z',
   film:'M3 4h18v16H3zM7 4v16M17 4v16M3 9h4m10 0h4M3 15h4m10 0h4',
   court:'M2 5h20v14H2zM12 5v14M2 9h4v6H2m20-6h-4v6h4M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  expand:'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5',
+  restore:'M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5',
   edit:'m4 16 12-12 4 4L8 20H4zM14 6l4 4', plus:'M5 12h14M12 5v14'
 }
 export function icon(name) {

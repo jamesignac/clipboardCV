@@ -2,7 +2,7 @@
 *{box-sizing:border-box}
 body,h1,h2,p{margin:0}
 [hidden]{display:none!important}
-.wrap{width:min(1440px,94%);margin:auto}
+.wrap{width:calc(100% - clamp(16px,2.5vw,48px));margin:auto}
 .row,.brand,h2,button,.switch,.keys span{display:flex;align-items:center;gap:10px}
 .row{justify-content:space-between}
 header{background:var(--ink);color:white}
@@ -40,6 +40,7 @@ h2 i{color:var(--muted)}
 .switch input:after{position:absolute;content:"";width:11px;height:11px;border-radius:50%;background:white;top:3px;left:3px}
 .switch input:checked:after{left:15px}
 .stage,.target{position:relative;aspect-ratio:16/9;overflow:hidden;display:grid;place-items:center}
+.stage{width:100%}
 .film,#photo{background:#101722}
 #picture{position:absolute;aspect-ratio:16/9;max-width:100%;max-height:100%;height:100%}
 video,#labels-layer,.stage svg,.target svg,canvas{width:100%;height:100%;display:block}
@@ -50,10 +51,12 @@ video,#labels-layer,.stage svg,.target svg,canvas{width:100%;height:100%;display
 .pip.has{border-color:orange;box-shadow:0 0 0 2px #ffad27}
 .court,#floor{background:#efcf9f}
 #laser{min-height:34px;padding:5px 9px;gap:5px;font-size:13px}
+#expand{min-height:34px;width:34px;padding:0;flex:none}
+#expand[aria-expanded=true]{background:var(--ink);border-color:var(--ink);color:white}
 #laser i{color:#ce1646}
 #laser[aria-pressed=true]{background:#ad123e;border-color:#ad123e;color:white}
 #laser[aria-pressed=true] i{color:inherit}
-#laser-layer{position:absolute;inset:0;pointer-events:none}
+:where(#laser-layer){position:absolute;inset:0;pointer-events:none}
 #laser-layer.active{pointer-events:all;touch-action:none;user-select:none;cursor:crosshair}
 #laser-layer g{pointer-events:none;fill:none;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 3px #ff0048)}
 #laser-layer path{vector-effect:non-scaling-stroke;stroke:#ff0048;stroke-width:5}
@@ -123,7 +126,7 @@ dialog p{margin:12px 0 18px}
 .target{cursor:crosshair;position:relative}
 .dot{position:absolute;display:grid;place-items:center;pointer-events:none;transform:translate(-50%,-50%);width:20px;height:20px;border:1px solid white;background:#172436;color:white;border-radius:50%;font-size:12px}
 progress{width:100%;margin:0 0 16px;accent-color:var(--orange)}
-@media (min-width:761px) and (max-width:1040px), (max-width:460px){
+@media (min-width:761px) and (max-width:1100px), (max-width:480px){
  #laser span{display:none}
  #laser{padding:5px 7px}
  .views .court-bar{padding-inline:9px;gap:5px}
@@ -131,6 +134,7 @@ progress{width:100%;margin:0 0 16px;accent-color:var(--orange)}
  .court-bar .row{gap:7px}
 }
 @media (max-width:370px){
+ .view-label{display:none}
  .court-bar h2{font-size:13px}
  .court-bar .switch input{width:24px}
  .court-bar .switch input:checked:after{left:10px}
@@ -147,7 +151,6 @@ progress{width:100%;margin:0 0 16px;accent-color:var(--orange)}
 @media(max-width:760px){
  .views,.below{grid-template-columns:minmax(0,1fr)}
  .views section+section{border-left:0}
- .stage{max-height:38vh}
  .stage svg{position:absolute}
  .brand{font-size:16px;gap:8px}
  .brand svg{width:31px}
@@ -185,4 +188,49 @@ progress{width:100%;margin:0 0 16px;accent-color:var(--orange)}
  dialog{padding:16px}
  .row{gap:6px}
  footer{font-size:11px}
+}
+
+/* Keep both replay panels wide on portrait tablets. */
+@media (min-width:761px) and (max-width:1024px) and (orientation:portrait){
+ .viewer .views{grid-template-columns:minmax(0,1fr)}
+ .viewer .views section+section{border-left:0}
+}
+
+/* Use the same player and SVGs in both layouts so the clock and pen stay aligned. */
+.court-expanded{overflow:hidden}
+.court-expanded :is(header,.heading,.below,footer,#notice){visibility:hidden}
+.court-expanded .viewer{
+ position:fixed;inset:0;z-index:2;border:0;border-radius:0;display:grid;
+ grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr)
+}
+.court-expanded .viewer .views,.court-expanded .viewer .views section:last-child{display:contents}
+.court-expanded .viewer .views section:first-child,.court-expanded .legend{display:none}
+.court-expanded .court{container-type:size;aspect-ratio:auto;background:#101722}
+.court-expanded .court svg{
+ position:absolute;inset:0;margin:auto;width:min(100%,calc(100cqh * 100 / 56));height:min(100%,56cqw)
+}
+/* Rotate both SVGs together when the usable space is taller than it is wide. */
+@container (orientation:portrait){
+ .court-expanded .court svg{
+  inset:50% auto auto 50%;margin:0;width:min(100cqh,calc(100cqw * 100 / 56));height:min(100cqw,56cqh);
+  transform:translate(-50%,-50%) rotate(90deg)
+ }
+ .court-expanded #markers text{transform-box:fill-box;transform-origin:center;transform:rotate(-90deg)}
+}
+.court-expanded .transport{padding-block:5px 8px}
+@media (min-width:1101px){
+ .court-expanded .viewer{grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr);column-gap:16px}
+ .court-expanded .court-bar{grid-area:1/3;gap:18px;padding-left:0}
+ .court-expanded .court{grid-area:2/1/3/-1}
+ .court-expanded .transport{display:contents}
+ .court-expanded .controls{grid-area:1/1;margin:0;padding-left:12px}
+ .court-expanded #timeline{grid-area:1/2;align-self:center}
+ .court-expanded #current{display:none}
+}
+@media (max-height:540px) and (max-width:1100px){
+ .court-expanded .court-bar{min-height:40px}
+ .court-expanded .transport{display:flex;align-items:center;gap:14px;padding:3px 10px}
+ .court-expanded #timeline{flex:1}
+ .court-expanded .controls{margin:0}
+ .court-expanded #current{display:none}
 }

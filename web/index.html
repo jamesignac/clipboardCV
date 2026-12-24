@@ -46,7 +46,7 @@
         <button id="calibrate"><i data-icon="aim"></i>Calibrate court</button>
       </div>
     </div>
-    <div class="card viewer">
+    <div class="card viewer" id="viewer">
       <div class="views">
         <section>
           <div class="row bar">
@@ -59,12 +59,14 @@
         </section>
         <section>
           <div class="row bar court-bar">
-            <h2><i data-icon="court"></i>Court view</h2>
+            <h2><i data-icon="court"></i><span>Court<span class="view-label"> view</span></span></h2>
             <div class="row">
               <button id="laser" aria-label="Laser pencil" aria-pressed="false" aria-keyshortcuts="L"
                 title="Laser pencil (L) · Draw on the court. Marks fade after release. Esc to exit."><i data-icon="edit"></i><span>Laser</span></button>
               <label class="switch" title="Show missing players for up to 3 seconds"><input type="checkbox" id="last-seen" checked>Missing</label>
               <label class="switch" title="Trace passes from release to catch"><input type="checkbox" id="trails" checked>Pass line</label>
+              <button id="expand" aria-label="Expand court" aria-expanded="false" aria-controls="viewer"
+                aria-keyshortcuts="F" title="Expand court (F)"><i data-icon="expand"></i></button>
             </div>
           </div>
           <div class="stage court">

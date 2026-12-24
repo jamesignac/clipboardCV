@@ -83,6 +83,16 @@ $('next').onclick = () => seek(doc.frames[Math.min(doc.frames.length-1,index+1)]
 $('speed').onchange = e => { film.playbackRate = parseFloat(e.target.value) }
 $('loop').onchange = e => { film.loop = e.target.checked }
 $('seek').oninput = e => seek(+e.target.value)
+const expand = $('expand')
+expand.onclick = () => {
+  const expanded = document.body.classList.toggle('court-expanded')
+  const label = expanded ? 'Restore split view' : 'Expand court'
+  expand.setAttribute('aria-expanded',String(expanded))
+  expand.setAttribute('aria-label',label)
+  expand.title = label+' (F)'
+  expand.innerHTML = icon(expanded ? 'restore' : 'expand')
+  expand.focus({preventScroll:true})
+}
 for (const id of ['trails','labels','last-seen','gap-mode']) $(id).onchange = () => render()
 for (const id of ['labels-layer','board']) $(id).onpointerdown = e => {
   const target = e.target.closest('[data-id]')
@@ -93,8 +103,18 @@ for (const id of ['labels-layer','board']) $(id).onpointerdown = e => {
   }
 }
 document.addEventListener('keydown', e=>{
-  if (!doc || loading || busy || document.querySelector('dialog[open]') ||
-      e.target.closest('input, select, button, a') || e.ctrlKey || e.metaKey) return
+  if (!doc || loading || busy || e.defaultPrevented || document.querySelector('dialog[open]') ||
+      e.ctrlKey || e.metaKey || e.altKey) return
+  if (e.key==='Escape' && document.body.classList.contains('court-expanded')) {
+    expand.click()
+    return
+  }
+  if (e.target.closest('input, select, textarea, [contenteditable]')) return
+  if (e.code==='KeyF' && !e.repeat) {
+    expand.click()
+    return
+  }
+  if (e.target.closest('button, a') && e.target!==expand) return
   const id = {Space:'play',ArrowLeft:'prev',ArrowRight:'next'}[e.code]
   if (id) { e.preventDefault(); $(id).click() }
 })

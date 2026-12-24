@@ -17,7 +17,10 @@ export function setupLaser(button, layer, board, film) {
   button.onclick = toggle
   document.addEventListener('keydown', e => {
     if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || document.querySelector('dialog[open]')) return
-    if (e.key==='Escape' && layer.classList.contains('active')) toggle()
+    if (e.key==='Escape' && layer.classList.contains('active')) {
+      e.preventDefault()
+      toggle()
+    }
     if (e.key.toLowerCase()==='l' && !e.target.closest('input,select,textarea,[contenteditable]')) toggle()
   })
 

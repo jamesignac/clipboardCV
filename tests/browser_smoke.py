@@ -231,6 +231,51 @@ def seek_film(page, seconds):
     page.locator("#seek").evaluate("(s,t)=>{s.value=t;s.dispatchEvent(new Event('input'))}", seconds)
 
 
+def test_court_fills_window_and_laser_stays_aligned(browser_page):
+    page = browser_page
+    expect(page.locator("#play")).to_be_enabled()
+    board = page.locator("#board")
+    page.set_viewport_size({"width":2560,"height":1440})
+    assert board.bounding_box()["width"] > 1200
+    page.set_viewport_size({"width":640,"height":360})
+    assert board.bounding_box()["width"] > 600
+    seek_film(page,14.5)
+    page.get_by_role("button",name="Expand court").click()
+    expect(page.locator(".film")).to_be_hidden()
+    expect(page.locator("#paths .pass-path")).to_have_count(1)
+    for width,height in [(1920,1080),(1366,768),(768,1024),(640,360),(390,844),(320,710)]:
+        page.set_viewport_size({"width":width,"height":height})
+        box = board.bounding_box()
+        stage = page.locator(".stage.court").bounding_box()
+        assert box == pytest.approx(page.locator("#laser-layer").bounding_box(),abs=.1)
+        assert box["width"] <= width+.1 and box["height"] <= height+.1
+        assert max(box["width"]/stage["width"],box["height"]/stage["height"]) > .99
+        if width>height:
+            assert box["width"]/box["height"] == pytest.approx(100/56,abs=.01)
+        else:
+            assert box["height"]/box["width"] == pytest.approx(100/56,abs=.01)
+        for selector in ("#expand","#laser","#play","#seek"):
+            expect(page.locator(selector)).to_be_in_viewport(ratio=.99)
+    page.locator("#laser").click()
+    x,y = int(box["x"]+box["width"]*.35),int(box["y"]+box["height"]*.28)
+    page.mouse.move(x,y)
+    page.mouse.down()
+    tip = page.locator("#laser-layer path").first.evaluate("""p=>{
+        const point=p.getPointAtLength(0).matrixTransform(document.querySelector('#board').getScreenCTM())
+        return [point.x,point.y]
+    }""")
+    assert tip == pytest.approx([x,y],abs=1)
+    page.mouse.up()
+    page.keyboard.press("Escape")
+    expect(page.locator("#expand")).to_have_attribute("aria-expanded","true")
+    page.keyboard.press("Escape")
+    expect(page.locator(".film")).to_be_visible()
+    assert page.locator("video").evaluate("v=>v.currentTime") == pytest.approx(14.5)
+    page.keyboard.press("f")
+    page.get_by_role("button",name="Restore split view").click()
+    expect(page.locator(".film")).to_be_visible()
+
+
 def test_laser_draws_during_playback_then_fades_without_saving(browser_page):
     page = browser_page
     expect(page.locator("#play")).to_be_enabled()

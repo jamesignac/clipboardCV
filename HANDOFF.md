@@ -4,6 +4,10 @@
 
 The goal is to turn one basketball clip into a synchronized, editable overhead X-and-O replay. The app suggests six actions — screens, cuts, passes, drives, handoffs and shots. See [research.md](research.md) for the original design and research.
 
+### Expand the court
+
+The split view uses the browser width. Click the expand icon next to **Pass line** or press **F** for a court-only view that fills the available window while preserving court proportions. The replay, pass line and laser share the same clock and coordinates. The court rotates vertically in tall windows and player numbers stay upright. Click restore or press **F** again to return to the film. **Esc** exits the laser first, then the expanded view.
+
 ### Laser pencil
 
 Click **Laser** (the pencil icon on compact screens) or press **L**. Tap to point or drag on the court with a mouse, pen or finger while paused or playing. Once released, each stroke holds for 0.65 seconds and fades over another 0.65 seconds. Seeking clears the marks. Press **Esc** or toggle the pencil off to resume selecting players on the court. [Laser strokes](web/laser.js) live in a separate overlay and never enter saved edits, undo history or exports.
