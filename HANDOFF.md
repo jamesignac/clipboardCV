@@ -4,6 +4,10 @@
 
 The goal is to turn one basketball clip into a synchronized, editable overhead X-and-O replay. The app suggests six actions — screens, cuts, passes, drives, handoffs and shots. See [research.md](research.md) for the original design and research.
 
+### Laser pencil
+
+Click **Laser** (the pencil icon on compact screens) or press **L**. Tap to point or drag on the court with a mouse, pen or finger while paused or playing. Once released, each stroke holds for 0.65 seconds and fades over another 0.65 seconds. Seeking clears the marks. Press **Esc** or toggle the pencil off to resume selecting players on the court. [Laser strokes](web/laser.js) live in a separate overlay and never enter saved edits, undo history or exports.
+
 ### Pass line
 
 **Pass line** is on by default. Orange dots link the passer at release to the receiver at the catch. The moving dot estimates flight between those positions. Suggested passes clear at the first directly observed receiver control or the event end, whichever comes first. Edited passes use the times you set. The [pass trace](web/paths.js) requires mapped endpoints on the same team within a single camera segment and possession. SVG exports include the visible pass line. Player markers move without trails.

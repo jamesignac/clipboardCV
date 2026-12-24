@@ -231,6 +231,69 @@ def seek_film(page, seconds):
     page.locator("#seek").evaluate("(s,t)=>{s.value=t;s.dispatchEvent(new Event('input'))}", seconds)
 
 
+def test_laser_draws_during_playback_then_fades_without_saving(browser_page):
+    page = browser_page
+    expect(page.locator("#play")).to_be_enabled()
+    button = page.get_by_role("button", name="Laser pencil")
+    expect(button).to_have_attribute("aria-pressed","false")
+    page.locator("#play").click()
+    button.click()
+    expect(button).to_have_attribute("aria-pressed","true")
+    layer = page.locator("#laser-layer")
+    rect = layer.bounding_box()
+    x,y = rect["x"]+60,rect["y"]+50
+    page.mouse.move(x,y)
+    page.mouse.down()
+    page.mouse.move(x+100,y+80,steps=8)
+    assert layer.locator("path").first.evaluate("p=>p.getTotalLength()") > 10
+    assert not page.locator("video").evaluate("v=>v.paused")
+    expect(page.locator("#board #laser-layer")).to_have_count(0)
+    page.mouse.up()
+    expect(layer.locator("g")).to_have_count(1)
+    expect(layer.locator("g")).to_have_count(0,timeout=3000)
+    page.locator("#play").click()
+    page.mouse.click(x,y)
+    expect(layer.locator("g")).to_have_count(1)
+    page.locator("#export").click()
+    with page.expect_download() as download:
+        page.locator("#svg-export").click()
+    assert 'laser' not in download.value.path().read_text(encoding="utf-8")
+    expect(page.locator("#undo")).to_be_disabled()
+    assert page.evaluate("localStorage.length") == 0
+    page.keyboard.press("Escape")
+    expect(button).to_have_attribute("aria-pressed","false")
+    expect(layer.locator("g")).to_have_count(0)
+    page.locator("#markers [data-id='1']").click()
+    expect(page.locator("#player")).to_have_value("1")
+
+
+def test_laser_touch_pen_seek_and_toggle(browser_page):
+    page = browser_page
+    page.set_viewport_size({"width":375,"height":860})
+    expect(page.locator("#play")).to_be_enabled()
+    page.keyboard.press("l")
+    layer = page.locator("#laser-layer")
+    expect(layer).to_have_css("touch-action","none")
+    layer.scroll_into_view_if_needed()
+    box = layer.bounding_box()
+    client = page.context.new_cdp_session(page)
+    def touch(kind, points):
+        client.send("Input.dispatchTouchEvent",dict(type=kind,touchPoints=points))
+    touch("touchStart",[dict(x=box["x"]+40,y=box["y"]+30)])
+    touch("touchMove",[dict(x=box["x"]+100,y=box["y"]+80)])
+    touch("touchEnd",[])
+    assert layer.locator("path").first.evaluate("p=>p.getTotalLength()") > 10
+    seek_film(page,2)
+    expect(layer.locator("g")).to_have_count(0)
+    for kind,dx in [("mousePressed",45),("mouseMoved",120),("mouseReleased",120)]:
+        client.send("Input.dispatchMouseEvent",dict(type=kind,pointerType="pen",
+            x=box["x"]+dx,y=box["y"]+55,button="left",buttons=0 if kind=="mouseReleased" else 1))
+    assert layer.locator("path").first.evaluate("p=>p.getTotalLength()") > 10
+    page.locator("#laser").click()
+    expect(layer.locator("g")).to_have_count(0)
+    expect(layer).to_have_css("pointer-events","none")
+
+
 def test_pass_trace_ends_at_catch_and_supports_scrubbing(browser_page):
     page = browser_page
     expect(page.locator("#play")).to_be_enabled()

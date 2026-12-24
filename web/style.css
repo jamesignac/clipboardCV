@@ -49,6 +49,15 @@ video,#labels-layer,.stage svg,.target svg,canvas{width:100%;height:100%;display
 .pip.active,.pip:hover{outline:2px solid #ffd25f;background:var(--ink);z-index:2}
 .pip.has{border-color:orange;box-shadow:0 0 0 2px #ffad27}
 .court,#floor{background:#efcf9f}
+#laser{min-height:34px;padding:5px 9px;gap:5px;font-size:13px}
+#laser i{color:#ce1646}
+#laser[aria-pressed=true]{background:#ad123e;border-color:#ad123e;color:white}
+#laser[aria-pressed=true] i{color:inherit}
+#laser-layer{position:absolute;inset:0;pointer-events:none}
+#laser-layer.active{pointer-events:all;touch-action:none;user-select:none;cursor:crosshair}
+#laser-layer g{pointer-events:none;fill:none;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 3px #ff0048)}
+#laser-layer path{vector-effect:non-scaling-stroke;stroke:#ff0048;stroke-width:5}
+#laser-layer path+path{stroke:#fff7fa;stroke-width:1.7}
 #markers g[data-id]{cursor:pointer}
 #markers g[data-id]:hover{filter:brightness(1.2)}
 #missing{position:absolute;padding:12px 18px;border-radius:8px;background:#ffffffeb;font-weight:600;text-align:center;max-width:85%}
@@ -114,6 +123,18 @@ dialog p{margin:12px 0 18px}
 .target{cursor:crosshair;position:relative}
 .dot{position:absolute;display:grid;place-items:center;pointer-events:none;transform:translate(-50%,-50%);width:20px;height:20px;border:1px solid white;background:#172436;color:white;border-radius:50%;font-size:12px}
 progress{width:100%;margin:0 0 16px;accent-color:var(--orange)}
+@media (min-width:761px) and (max-width:1040px), (max-width:460px){
+ #laser span{display:none}
+ #laser{padding:5px 7px}
+ .views .court-bar{padding-inline:9px;gap:5px}
+ .court-bar h2 i{display:none}
+ .court-bar .row{gap:7px}
+}
+@media (max-width:370px){
+ .court-bar h2{font-size:13px}
+ .court-bar .switch input{width:24px}
+ .court-bar .switch input:checked:after{left:10px}
+}
 @media(max-width:950px){
  .below{grid-template-columns:1.3fr 1fr;gap:12px}
  .jump{grid-template-columns:62px 78px 1fr;padding:8px 12px}

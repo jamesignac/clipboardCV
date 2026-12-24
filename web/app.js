@@ -2,8 +2,10 @@ import {$, film, icon, options, clock, capitalize, notice, request, upload, save
 import {frameAt, initCourt} from './court.js'
 import {timeline} from './events.js'
 import {setupCalibration} from './calibrate.js'
+import {setupLaser} from './laser.js'
 
 const paint = initCourt($('board'), $('labels-layer'))
+setupLaser($('laser'), $('laser-layer'), $('board'), film)
 let doc, original, selected, index = -1, url, key, previous = [], busy = false
 let animation, loading = false, entries = []
 
