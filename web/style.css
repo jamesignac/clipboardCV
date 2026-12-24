@@ -58,8 +58,7 @@ video,#labels-layer,.stage svg,.target svg,canvas{width:100%;height:100%;display
 .keys b{font:800 17px/1 Arial}
 .o{color:var(--blue)}
 .keys .x{color:var(--red);font-size:23px}
-.pass-key,.move-key{width:22px;border-top:4px dotted #cb4a05}
-.move-key{border-color:#145fcb}
+.pass-key{width:22px;border-top:4px dotted #cb4a05}
 .ball{display:inline-block;border:3px solid #df7914;border-radius:100%;width:13px;height:13px}
 .transport{padding:12px 22px 16px;border-top:1px solid var(--line)}
 #timeline{position:relative;padding:13px 0 8px}

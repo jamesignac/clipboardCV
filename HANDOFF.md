@@ -4,13 +4,11 @@
 
 The goal is to turn one basketball clip into a synchronized, editable overhead X-and-O replay. The app suggests six actions — screens, cuts, passes, drives, handoffs and shots. See [research.md](research.md) for the original design and research.
 
-### Court paths
+### Pass line
 
-**Paths** is on by default. Orange dots connect the passer at release to the receiver at the catch. The moving orange dot estimates flight between those two positions. Suggested passes clear at the first directly observed receiver control or the event end, whichever comes first. Edited passes use the times you set. The path requires mapped endpoints on the same team and stays within a single camera segment and possession.
+**Pass line** is on by default. Orange dots link the passer at release to the receiver at the catch. The moving dot estimates flight between those positions. Suggested passes clear at the first directly observed receiver control or the event end, whichever comes first. Edited passes use the times you set. The [pass trace](web/paths.js) requires mapped endpoints on the same team within a single camera segment and possession. SVG exports include the visible pass line. Player markers move without trails.
 
-Blue dots follow observed offensive runs, showing up to 1.25 seconds behind and one second ahead of the circle. The [path rules](web/paths.js) look for at least eight feet of displacement within 1.25 seconds, reduced to 3.5 feet for a screen user, cutter or driver during a tagged action. They filter jitter and break at tracking jumps, missing observations, team changes and camera cuts. These display rules use reviewed tracks and events. They add no model calls. SVG exports include the paths visible at the selected time.
-
-On the sample, try 9.625 seconds for both paths, 11 seconds for the screen and 14.5 seconds for the cross-court pass. The last pass clears at 15 seconds.
+On the sample, try 9.625 seconds for a pass, 11 seconds for the screen and 14.5 seconds for the cross-court pass. The last pass clears at 15 seconds.
 
 ### Shot review
 

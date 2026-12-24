@@ -1,12 +1,11 @@
 import {$, film, icon, options, clock, capitalize, notice, request, upload, saveFile, shotOffense} from './ui.js'
 import {frameAt, initCourt} from './court.js'
 import {timeline} from './events.js'
-import {movementPaths} from './paths.js'
 import {setupCalibration} from './calibrate.js'
 
 const paint = initCourt($('board'), $('labels-layer'))
 let doc, original, selected, index = -1, url, key, previous = [], busy = false
-let animation, loading = false, entries = [], routes = []
+let animation, loading = false, entries = []
 
 function inspect(frame) {
   $('offense').options[0].textContent = frame.offense == null ? 'Auto · Unknown' :
@@ -34,14 +33,14 @@ function render(force=false) {
     inspect(doc.frames[index])
   }
   const events = [], screens = new Map()
-  const showPaths = $('trails').checked
-  let paths = showPaths ? routes[index] : ''
+  const showPass = $('trails').checked
+  let paths = ''
   for (const {row,event,screen,pass} of entries) {
     const active = time >= event.start && (pass ? time < pass.end : time <= event.end)
       && (!screen || screen.shot === doc.frames[index].shot)
     row.classList.toggle('live',active)
     if (!active) continue
-    if (showPaths && pass) paths += pass.draw(time)
+    if (showPass && pass) paths += pass.draw(time)
     events.push(screen ? 'Screen · '+screen.label : capitalize(event.kind))
     if (event.kind === 'shot' && time >= (event.contact ?? event.start)) {
       events.push(capitalize(event.outcome ?? 'unknown'))
@@ -104,7 +103,6 @@ function refresh() {
   $('basket').value = doc.basket ?? ''
   $('undo').disabled = !previous.length
   entries = timeline(doc,seek,update)
-  routes = movementPaths(doc)
   render(true)
 }
 function update(next, remember=true) {

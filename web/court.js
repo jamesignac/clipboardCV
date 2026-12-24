@@ -154,7 +154,6 @@ function missingMarkers(frames, index, offense, mode, blend, mix) {
     if (prediction) predicted++
     result.push(`<g class="${prediction?'prediction':'last-seen'}" transform="translate(${x} ${y})" opacity=".78">
       <title>Track ${p.id} · ${label} · ${age.toFixed(1)} s since observation</title>
-      ${prediction ? `<path d="M${p.xy[0]-x} ${p.xy[1]-y}L0 0" stroke="${color}" stroke-width=".3" stroke-dasharray=".5 .55"/>` : ''}
       ${dx || dy ? `<path d="M0 0L${dx} ${dy}" stroke="${color}" stroke-width=".25"/>` : ''}
       <g transform="translate(${dx} ${dy})">
       <circle r="1.85" fill="#fff8ed" stroke="${color}" stroke-width=".32" stroke-dasharray=".85 .6"/>

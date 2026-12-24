@@ -262,41 +262,24 @@ def test_pass_trace_ends_at_catch_and_supports_scrubbing(browser_page):
         page.locator("#svg-export").click()
     svg = download.value.path().read_text(encoding="utf-8")
     assert 'class="pass-path"' in svg and 'stroke-dasharray' in svg
+    assert 'movement-path' not in svg
 
 
-def test_movement_paths_follow_only_meaningful_offensive_runs(browser_page):
+def test_pass_only_no_trails_during_screens_or_runs(browser_page):
     page = browser_page
-    frames = [dict(t=i/8, shot=int(i>=12), offense=0 if i<10 else 1, matrix=[1], players=[
-        dict(id=1,team=0,xy=[20,20]), dict(id=2,team=0,xy=[20+i*.5,25]),
-        dict(id=3,team=0,xy=[40+i*1.5,18+min(i,4)]), dict(id=4,team=1,xy=[50-i*2,15]),
-        dict(id=5,team=0,xy=[30+i%2,38]), dict(id=6,team=0,xy=[60+i*2,25],estimated=True)])
-        for i in range(16)]
-    events = [dict(kind="screen", start=.25, end=.875, actors=[1,2], source="manual"),
-              dict(kind="pass", start=1, end=1.625, actors=[2,3], source="manual")]
-    page.route("**/api/sample/tracks.json",lambda route: route.fulfill(json={"frames":frames,"events":events}))
-    page.reload()
     expect(page.locator("#play")).to_be_enabled()
-    seek_film(page,.5)
-    moves = page.locator("#paths .movement-path")
-    expect(moves).to_have_count(2)
-    expect(page.locator("#paths [data-track='2']")).to_have_count(1)
-    run = page.locator("#paths [data-track='3'] polyline").last
-    points = run.evaluate("p=>Array.from(p.points, q=>[q.x,q.y])")
-    assert [46,22] in points and points[0][0] < 46 < points[-1][0]
-    page.locator("#events .edit").first.click()
-    page.locator("#remove").click()
-    expect(moves).to_have_count(1)
-    page.locator("#undo").click()
-    expect(moves).to_have_count(2)
-    seek_film(page,1.125)
-    expect(page.locator("#paths .pass-path")).to_have_count(0)
-    seek_film(page,1.25)
-    expect(moves).to_have_count(0)
-    seek_film(page,1.5)
-    expect(moves).to_have_count(0)
+    expect(page.get_by_role("checkbox", name="Pass line")).to_be_checked()
+    seek_film(page,9.625)
+    expect(page.locator("#paths > *")).to_have_count(1)
+    expect(page.locator("#paths .pass-path")).to_have_count(1)
+    seek_film(page,11)
+    expect(page.locator("#markers .screen-mark")).to_have_count(1)
+    expect(page.locator("#paths > *")).to_have_count(0)
+    seek_film(page,11.125)
+    expect(page.locator("#paths > *")).to_have_count(0)
 
 
-def test_paths_break_at_gaps_and_manual_pass_uses_edited_times(browser_page):
+def test_pass_line_respects_camera_cuts_and_manual_times(browser_page):
     page = browser_page
     frames = [dict(t=i/8,shot=int(i>=7),offense=0,matrix=[1],handler=2,players=[
         dict(id=1,team=0,xy=[10+i,20]),
@@ -311,7 +294,7 @@ def test_paths_break_at_gaps_and_manual_pass_uses_edited_times(browser_page):
     seek_film(page,.25)
     line = page.locator("#paths .pass-path polyline").last
     expect(line).to_have_attribute("points","10.5,20 40,14.5")
-    expect(page.locator("#paths .movement-path")).to_have_count(0)
+    expect(page.locator("#paths > *")).to_have_count(1)
     seek_film(page,.625)
     expect(line).to_have_count(0)
     seek_film(page,.75)
@@ -360,6 +343,7 @@ def test_missing_player_prediction_and_last_observation_are_distinct(browser_pag
     expect(page.locator("#play")).to_be_enabled()
     page.locator("#seek").evaluate("s=>{s.value=.5;s.dispatchEvent(new Event('input'))}")
     expect(page.locator("#board .prediction")).to_have_attribute("transform","translate(24 20)")
+    expect(page.locator("#board .prediction path[stroke-dasharray]")).to_have_count(0)
     expect(page.locator("#players-count")).to_contain_text("1 predicted")
     expect(page.locator("#player")).to_be_disabled()
     page.locator("#gap-mode").select_option("last")
