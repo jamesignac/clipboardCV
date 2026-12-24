@@ -16,10 +16,12 @@ export function timeline(doc, seek, update) {
     const type = capitalize(event.kind)
     const screen = event.kind === 'screen' ? screenFacing(doc.frames,event) : null
     const arrow = screen && Number.isFinite(screen.angle) ? ' '+screen.label[0] : ''
+    const outcome = event.kind === 'shot' ? capitalize(event.outcome ?? 'unknown') : ''
+    const players = event.actors.map(id=>'#'+id).join(screen ? ' for ' : ' → ')
     entries.push({row,event,screen})
     row.innerHTML = `<button class="jump"><span class="clock">${clock(event.start)}</span>
       <span class="tag ${event.kind}">${type}${arrow}</span>
-      <span>${event.actors.map(id=>'#'+id).join(screen ? ' for ' : ' → ')}</span>
+      <span>${[outcome,players].filter(Boolean).join(' · ')}</span>
       <small>${event.source==='manual'?'Edited':'Suggested'}</small></button>
       <button class="edit bare" aria-label="Edit ${type} at ${clock(event.start)}">${icon('edit')}</button>`
     const jump = row.querySelector('.jump')
@@ -53,11 +55,14 @@ function edit(doc,event,update) {
   $('facing').replaceChildren(new Option('Auto · Estimate from defender',''),
     ...directions.map((label,i) => new Option(label,i*45)))
   $('facing').value = event?.screenAngle ?? ''
-  const single = () => ['drive','cut'].includes($('kind').value)
+  $('outcome').value = event?.outcome ?? 'unknown'
+  const single = () => ['drive','cut','shot'].includes($('kind').value)
   $('kind').onchange = () => {
     const screen = $('kind').value === 'screen'
+    const shot = $('kind').value === 'shot'
+    $('outcome-label').hidden = !shot
     $('partner-label').hidden = single()
-    $('actor-name').textContent = screen ? 'Screener' : 'Player'
+    $('actor-name').textContent = screen ? 'Screener' : shot ? 'Shooter' : 'Player'
     $('partner-name').textContent = screen ? 'Using screen' : 'Partner'
     $('facing-label').hidden = !screen
   }
@@ -84,6 +89,10 @@ function edit(doc,event,update) {
     if (!form.reportValidity()) return
     const action = {kind:$('kind').value,start,end,actors:[a,b].filter(Boolean).map(Number),source:'manual'}
     if (action.kind === 'screen' && $('facing').value !== '') action.screenAngle = +$('facing').value
+    if (action.kind === 'shot') {
+      action.outcome = $('outcome').value
+      if (event?.contact >= start && event.contact <= end) action.contact = event.contact
+    }
     finish(action)
   }
   dialog.showModal()

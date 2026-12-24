@@ -2,7 +2,19 @@
 
 **23 December 2026 · Windows GPU checkpoint · Local film review**
 
-The goal is to turn one basketball clip into a synchronized, editable overhead X-and-O replay. The requested scope covers phases 1 and 2 plus five action tags from phase 3 — screens, cuts, passes, drives and handoffs. See [research.md](research.md) for the original design and research.
+The goal is to turn one basketball clip into a synchronized, editable overhead X-and-O replay. The app suggests six actions — screens, cuts, passes, drives, handoffs and shots. See [research.md](research.md) for the original design and research.
+
+### Shot review
+
+Select a **Shot** row to jump to the estimated release or shortly before the rim approach if the shooter is unclear. The timeline shows **Made**, **Missed** or **Unknown**. Use the pencil to correct the shooter and outcome, or choose **Add action → Shot** for a missed detection. Corrections persist in the browser and JSON export. Export edits before reanalyzing an older upload. To update an older sample, run `python -m tools.sample` with the server stopped, then restart. On the rebuilt NVIDIA sample, track #6 releases at 15.875 s and the ball bounces away near 17.5 s.
+
+[Shot inference](backend/shots.py) uses the existing full-frame RF-DETR pass. At 8 Hz, `rim_ball` stores the ball center relative to the hoop in rim widths and the ball confidence. It checks for approach, a drop near the center followed by further descent, or a rebound away. A possession switch can occur during a shot. Camera cuts and time gaps break the trajectory. The shooter needs repeated observed control and a visible lift. A blank shooter is valid. The frame field `shot` remains the camera segment ID. The action has `kind: "shot"`, an estimated `contact` time and an `outcome`.
+
+These are review suggestions. A side view can make a ball passing in front of the rim look like a make. Airballs, blocks, fast putbacks, cropped rims and occlusions can leave no suggestion. No points, shot type or official player identity are inferred.
+
+Run `python -m tools.shot_check` with CUDA for a [BARD](https://huggingface.co/datasets/GabrieleGiudici/BARD) clip-level check. The first run downloads 36 clips from 12 games outside the existing benchmark. Each game contributes one labeled make, one miss and a steal clip without a shot label. The sample alternates two- and three-point attempts by game. The tool reuses cached tracks and reruns the shot rules. Use `--refresh` after changing the detector and `--development` for the older eight games used during development. Captions cannot verify exact times, shooter IDs or every action visible in a clip.
+
+The December 23 CUDA check found at least one attempt in 19 of 24 shot clips. Of 12 labeled makes, seven were called made, two missed and three undetected. Of 12 labeled misses, five were called missed, two made, two unknown, two undetected and one returned multiple attempts. That gives **12 correct outcomes in 16 clips with a single decided result** and **12 of 24 overall**. Two of 12 controls raised alerts. This small, balanced sample measures agreement with captions. Review suggested outcomes before using them for stats.
 
 ### Player continuity update
 
@@ -31,7 +43,7 @@ To refit on this PC, `python -m tools.train_continuity` stages `data/continuity.
 
 These results isolate identity recovery under ideal team and position inputs. They cannot establish broadcast accuracy. Correspondence still breaks down on fast pans, close-ups and long absences. The tracker deliberately starts fresh after camera cuts.
 
-**The local replay is working.** The original player and court models passed checksum verification and ran on the RTX 4070. The custom Mac detector is absent. The sample uses predictions from the same pipeline as uploaded clips. Automatic possession can now change within a shot. Check the timing and the selected team around turnovers. All five tags still require review.
+**The local replay is working.** The original player and court models passed checksum verification and ran on the RTX 4070. The custom Mac detector is absent. The sample uses predictions from the same pipeline as uploaded clips. Automatic possession can now change within a camera shot. Check the timing and the selected team around turnovers. All six tags require review.
 
 ## Moving the project
 

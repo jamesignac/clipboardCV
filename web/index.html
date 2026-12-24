@@ -132,7 +132,8 @@
 <dialog id="event-dialog" aria-labelledby="event-title">
   <form id="event-form">
     <h2 id="event-title">Edit action</h2>
-    <label>Action<select id="kind"><option value="pass">Pass</option><option value="handoff">Handoff</option><option value="cut">Cut</option><option value="screen">Screen</option><option value="drive">Drive</option></select></label>
+    <label>Action<select id="kind"><option value="pass">Pass</option><option value="handoff">Handoff</option><option value="cut">Cut</option><option value="screen">Screen</option><option value="drive">Drive</option><option value="shot">Shot</option></select></label>
+    <label id="outcome-label" hidden>Outcome<select id="outcome"><option value="unknown">Unknown</option><option value="made">Made</option><option value="missed">Missed</option></select></label>
     <div class="pair"><label>Start (seconds)<input type="number" step="any" id="start" required min="0"></label><label>End (seconds)<input type="number" id="end" step="any" required min="0"></label></div>
     <div class="pair"><label><span id="actor-name">Player</span><select id="actor"></select></label><label id="partner-label"><span id="partner-name">Partner</span><select id="partner"></select></label></div>
     <label id="facing-label" hidden>Screen faces (court view)<select id="facing"></select>

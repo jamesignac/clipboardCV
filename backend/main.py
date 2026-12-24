@@ -125,6 +125,8 @@ class Frame(BaseModel):
     shot: int
     players: list[Player] = Field(max_length=10)
     handler: PositiveInt | None = None
+    ball: Point | None = None
+    rim_ball: Row | None = None
     mapping: str = 'unknown'
     matrix: Matrix | None = None
     motion: Matrix | None = None

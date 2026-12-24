@@ -64,6 +64,38 @@ def test_replay_and_export(browser_page, tmp_path):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+def test_shot_outcome_and_shooter(browser_page):
+    page = browser_page
+    frames = [dict(t=i/8, shot=0, players=[dict(id=6, team=0, xy=[30,20])])
+              for i in range(8)]
+    events = [dict(kind="shot", start=0, contact=.125, end=.5, actors=[], outcome="unknown",
+                   source="suggested")]
+    page.route("**/api/sample/tracks.json", lambda route: route.fulfill(json={"frames":frames,"events":events}))
+    page.reload()
+    expect(page.locator("#events .jump")).to_contain_text("Unknown")
+    expect(page.locator("#current")).to_have_text("Shot")
+    page.locator("#events .edit").click()
+    expect(page.locator("#partner-label")).to_be_hidden()
+    page.get_by_label("Shooter").select_option("6")
+    page.get_by_label("Outcome").select_option("missed")
+    page.locator("#save-event").click()
+    page.reload()
+    expect(page.locator("#events .jump")).to_contain_text("Missed · #6")
+    page.locator("#next").click()
+    expect(page.locator("#current")).to_contain_text("Missed")
+    page.locator("#add").click()
+    page.locator("#kind").select_option("shot")
+    expect(page.locator("#outcome")).to_have_value("unknown")
+    page.locator("#outcome").select_option("made")
+    page.locator("#save-event").click()
+    page.locator("#export").click()
+    with page.expect_download() as download:
+        page.locator("#json-export").click()
+    first,second = json.loads(download.value.path().read_text())["events"]
+    assert first["outcome"] == "missed" and first["contact"] == .125 and first["actors"] == [6]
+    assert second["outcome"] == "made" and second["actors"] == [] and "contact" not in second
+
+
 def test_corrections_and_recalibration(browser_page):
     page = browser_page
     expect(page.locator("#play")).to_be_enabled()
@@ -106,11 +138,16 @@ def test_upload_in_chrome(browser_page):
     expect(page.locator("#context")).to_have_text("Uploaded clip", timeout=120000)
     expect(page.locator("#play")).to_be_enabled()
     expect(page.locator("#markers [data-id]")).to_have_count(10)
+    shot = page.locator("#events .jump").filter(has=page.locator(".tag.shot"))
+    expect(shot).to_contain_text("Missed · #6")
     expect(page.locator("#evidence")).not_to_have_text("Manually corrected")
     page.locator("#next").click()
     expect(page.locator("#frame-time")).to_have_text("0.125 s")
     page.locator("#prev").click()
     expect(page.locator("#frame-time")).to_have_text("0.000 s")
+    shot.click()
+    expect(page.locator("#frame-time")).to_have_text("15.875 s")
+    expect(page.locator("#current")).to_have_text("Shot")
 
 
 def test_unmapped_clip_has_no_invented_positions(browser_page):

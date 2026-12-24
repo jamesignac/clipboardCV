@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from .tactics import context, drives, screens, margin, models, peaks
 from .possession import assign
+from .shots import attempts
 
 
 def infer(frames, offense=None, basket=None):
@@ -13,7 +14,8 @@ def infer(frames, offense=None, basket=None):
     params = Path(__file__).resolve().parents[1] / "models/exchange.json"
     # Fitted on known exchanges and checked on full validation sequences.
     threshold = json.loads(params.read_text())['handoff_feet'] if params.exists() else 7.
-    output=[]
+    # A shot can span a possession change. Only a camera cut ends the evidence.
+    output=attempts(frames)
     if offense is None:
         assign(frames)
     def segment(f):

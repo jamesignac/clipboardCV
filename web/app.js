@@ -38,6 +38,9 @@ function render(force=false) {
     row.classList.toggle('live',active)
     if (!active) continue
     events.push(screen ? 'Screen · '+screen.label : capitalize(event.kind))
+    if (event.kind === 'shot' && time >= (event.contact ?? event.start)) {
+      events.push(capitalize(event.outcome ?? 'unknown'))
+    }
     if (screen) screens.set(event.actors[0],screen)
   }
   const currentLabel = events.join(' · ')

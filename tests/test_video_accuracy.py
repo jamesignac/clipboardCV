@@ -7,6 +7,25 @@ import pytest
 from backend import vision, court
 
 
+def test_rim_uses_existing_detector_pass_and_never_becomes_a_player(monkeypatch):
+    cap = Mock()
+    cap.get.return_value = 1
+    cap.grab.return_value = True
+    cap.retrieve.return_value = (True,np.zeros((360,640,3),np.uint8))
+    monkeypatch.setattr(vision.cv2,"VideoCapture",lambda _:cap)
+    monkeypatch.setattr(court,"landmarks",lambda *_:None)
+    net = Mock()
+    boxes = np.array([[[.3,.4,.08,.05],[.3,.4,.04,.07]]])
+    logits = np.full((1,2,11),-10.)
+    logits[0,0,10] = logits[0,1,1] = 10.
+    net.run.return_value = (boxes,logits)
+    monkeypatch.setattr(vision,"network",lambda _:net)
+    frame, = vision.extract("test",lambda _:None)
+    net.run.assert_called_once()
+    assert not frame['players'] and len(frame['balls']) == 1
+    assert frame['rim_ball'] == [0,0,1]
+
+
 def test_arc_corners_lie_on_both_three_point_arcs():
     for index, basket in [(7, 5.25), (8, 5.25), (24, 88.75), (25, 88.75)]:
         assert dist(court.POINTS[index], [basket,25]) == pytest.approx(23.75, abs=.001)
