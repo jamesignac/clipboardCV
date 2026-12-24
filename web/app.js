@@ -37,13 +37,15 @@ function render(force=false) {
   const events = [], screens = new Map()
   const showPass = $('trails').checked
   let paths = ''
-  for (const {row,event,screen,pass} of entries) {
+  for (const {row,event,screen,pass,tentative} of entries) {
     const active = time >= event.start && (pass ? time < pass.end : time <= event.end)
       && (!screen || screen.shot === doc.frames[index].shot)
     row.classList.toggle('live',active)
     if (!active) continue
     if (showPass && pass) paths += pass.draw(time)
-    events.push(screen ? 'Screen · '+screen.label : capitalize(event.kind))
+    const label = event.kind === 'rebound' ? capitalize(event.side ?? 'unknown')+' rebound' :
+      screen ? 'Screen · '+screen.label : capitalize(event.kind)
+    events.push(tentative ? label+'?' : label)
     if (event.kind === 'shot' && time >= (event.contact ?? event.start)) {
       events.push(capitalize(event.outcome ?? 'unknown'))
     }

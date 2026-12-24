@@ -105,6 +105,9 @@ video,#labels-layer,.stage svg,.target svg,canvas{width:100%;height:100%;display
 .tag.drive{background:#fce1e4;color:#a81c39}
 .tag.cut{background:#d8f1e8;color:#196553}
 .tag.shot{background:#fff1bf;color:#725008}
+.tag.rebound{background:#dbf3fa;color:#105971}
+.tag.steal{background:#e5f3d7;color:#365c12}
+.tag.block{background:#e5e5fc;color:#393887}
 .event small{color:var(--muted);font-weight:400;font-size:12px}
 .edit{color:var(--muted)}
 .fields,form{display:grid;gap:16px}

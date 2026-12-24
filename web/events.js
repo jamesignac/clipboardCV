@@ -17,14 +17,16 @@ export function timeline(doc, seek, update) {
     const type = capitalize(event.kind)
     const screen = event.kind === 'screen' ? screenFacing(doc.frames,event) : null
     const arrow = screen && Number.isFinite(screen.angle) ? ' '+screen.label[0] : ''
-    const outcome = event.kind === 'shot' ? capitalize(event.outcome ?? 'unknown') : ''
-    const players = event.actors.map(id=>'#'+id).join(screen ? ' for ' : ' → ')
+    const detail = event.kind === 'shot' ? capitalize(event.outcome ?? 'unknown') :
+      event.kind === 'rebound' ? capitalize(event.side ?? 'unknown') : ''
+    const players = event.actors.map(id=>'#'+id).join(screen ? ' for ' : event.kind === 'block' ? ' on ' : ' → ')
     const pass = event.kind === 'pass' ? passTrace(doc,event) : null
-    entries.push({row,event,screen,pass})
+    const tentative = event.source !== 'manual' && ['rebound','steal','block'].includes(event.kind)
+    entries.push({row,event,screen,pass,tentative})
     row.innerHTML = `<button class="jump"><span class="clock">${clock(event.start)}</span>
       <span class="tag ${event.kind}">${type}${arrow}</span>
-      <span>${[outcome,players].filter(Boolean).join(' · ')}</span>
-      <small>${event.source==='manual'?'Edited':'Suggested'}</small></button>
+      <span>${[detail,players].filter(Boolean).join(' · ')}</span>
+      <small>${event.source==='manual'?'Edited':tentative?'Possible':'Suggested'}</small></button>
       <button class="edit bare" aria-label="Edit ${type} at ${clock(event.start)}">${icon('edit')}</button>`
     const jump = row.querySelector('.jump')
     jump.title = (event.evidence || type) + (screen ? ' · '+screen.label : '')
@@ -58,15 +60,17 @@ function edit(doc,event,update) {
     ...directions.map((label,i) => new Option(label,i*45)))
   $('facing').value = event?.screenAngle ?? ''
   $('outcome').value = event?.outcome ?? 'unknown'
-  const single = () => ['drive','cut','shot'].includes($('kind').value)
+  $('side').value = event?.side ?? 'unknown'
+  const single = () => ['drive','cut','shot','rebound','steal'].includes($('kind').value)
   $('kind').onchange = () => {
-    const screen = $('kind').value === 'screen'
-    const shot = $('kind').value === 'shot'
-    $('outcome-label').hidden = !shot
+    const kind = $('kind').value
+    const roles = {screen:'Screener',shot:'Shooter',rebound:'Rebounder',steal:'Defender',block:'Blocker'}
+    $('outcome-label').hidden = kind !== 'shot'
+    $('side-label').hidden = kind !== 'rebound'
     $('partner-label').hidden = single()
-    $('actor-name').textContent = screen ? 'Screener' : shot ? 'Shooter' : 'Player'
-    $('partner-name').textContent = screen ? 'Using screen' : 'Partner'
-    $('facing-label').hidden = !screen
+    $('actor-name').textContent = roles[kind] ?? 'Player'
+    $('partner-name').textContent = kind === 'screen' ? 'Using screen' : kind === 'block' ? 'Shooter' : 'Partner'
+    $('facing-label').hidden = kind !== 'screen'
   }
   $('kind').onchange()
   function finish(replacement) {
@@ -91,6 +95,7 @@ function edit(doc,event,update) {
     if (!form.reportValidity()) return
     const action = {kind:$('kind').value,start,end,actors:[a,b].filter(Boolean).map(Number),source:'manual'}
     if (action.kind === 'screen' && $('facing').value !== '') action.screenAngle = +$('facing').value
+    if (action.kind === 'rebound') action.side = $('side').value
     if (action.kind === 'shot') {
       action.outcome = $('outcome').value
       if (event?.contact >= start && event.contact <= end) action.contact = event.contact

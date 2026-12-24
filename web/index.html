@@ -5,19 +5,19 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Highlight Clipboard · Film room</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/style.css?v=2">
+  <link rel="stylesheet" href="/style.css?v=3">
   <!-- Move the whole module graph off the previously cached, unversioned URLs. -->
   <script type="importmap">
     {"imports":{
       "/ui.js":"/ui.js?v=2",
       "/court.js":"/court.js?v=2",
-      "/events.js":"/events.js?v=2",
+      "/events.js":"/events.js?v=3",
       "/paths.js":"/paths.js?v=2",
       "/laser.js":"/laser.js?v=3",
       "/calibrate.js":"/calibrate.js?v=2"
     }}
   </script>
-  <script type="module" src="/app.js?v=2"></script>
+  <script type="module" src="/app.js?v=3"></script>
 </head>
 <body>
 <header>
@@ -149,7 +149,15 @@
 <dialog id="event-dialog" aria-labelledby="event-title">
   <form id="event-form">
     <h2 id="event-title">Edit action</h2>
-    <label>Action<select id="kind"><option value="pass">Pass</option><option value="handoff">Handoff</option><option value="cut">Cut</option><option value="screen">Screen</option><option value="drive">Drive</option><option value="shot">Shot</option></select></label>
+    <label>Action<select id="kind">
+      <option value="pass">Pass</option><option value="handoff">Handoff</option>
+      <option value="cut">Cut</option><option value="screen">Screen</option>
+      <option value="drive">Drive</option><option value="shot">Shot</option>
+      <option value="rebound">Rebound</option><option value="steal">Steal</option><option value="block">Block</option>
+    </select></label>
+    <label id="side-label" hidden>Rebound type<select id="side">
+      <option value="unknown">Unknown</option><option value="offensive">Offensive</option><option value="defensive">Defensive</option>
+    </select></label>
     <label id="outcome-label" hidden>Outcome<select id="outcome"><option value="unknown">Unknown</option><option value="made">Made</option><option value="missed">Missed</option></select></label>
     <div class="pair"><label>Start (seconds)<input type="number" step="any" id="start" required min="0"></label><label>End (seconds)<input type="number" id="end" step="any" required min="0"></label></div>
     <div class="pair"><label><span id="actor-name">Player</span><select id="actor"></select></label><label id="partner-label"><span id="partner-name">Partner</span><select id="partner"></select></label></div>

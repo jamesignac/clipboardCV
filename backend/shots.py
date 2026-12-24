@@ -100,14 +100,17 @@ def _attempts(fs):
         until = max(end,i+7)
 
 
-def attempts(frames):
+def segments(frames):
     """Start a new 8 Hz sequence at camera cuts or discontinuities in the film."""
-    events = []
     segment = []
     for frame in frames:
         if segment and (frame['shot'] != segment[-1]['shot'] or frame['t']-segment[-1]['t']>.25):
-            events.extend(_attempts(segment))
+            yield segment
             segment = []
         segment.append(frame)
-    events.extend(_attempts(segment))
-    return events
+    if segment:
+        yield segment
+
+
+def attempts(frames):
+    return [event for segment in segments(frames) for event in _attempts(segment)]

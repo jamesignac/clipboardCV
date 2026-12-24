@@ -7,6 +7,7 @@ from pathlib import Path
 from .tactics import context, drives, screens, margin, models, peaks
 from .possession import assign
 from .shots import attempts
+from .defense import recoveries
 
 
 def infer(frames, offense=None, basket=None):
@@ -16,8 +17,10 @@ def infer(frames, offense=None, basket=None):
     threshold = json.loads(params.read_text())['handoff_feet'] if params.exists() else 7.
     # A shot can span a possession change. Only a camera cut ends the evidence.
     output=attempts(frames)
-    if offense is None:
-        assign(frames)
+    # Keep direct team changes available even when the coach locks the display.
+    assign(frames)
+    output.extend(recoveries(frames,output,offense,basket))
+    breaks = [e['contact'] if e['kind']=='shot' else e['start'] for e in output]
     def segment(f):
         return f['shot'], offense if offense is not None else f.get('offense')
 
@@ -44,7 +47,8 @@ def infer(frames, offense=None, basket=None):
             i=observed[0]
             if previous:
                 a,j=previous
-                if a!=h and team[a]==team[h]==attacking and times[i]-times[j]<=1.15:
+                if (a!=h and team[a]==team[h]==attacking and times[i]-times[j]<=1.15
+                        and not any(times[j]<t<=times[i] for t in breaks)):
                     mid=(i+j)//2
                     valid=[k for k in range(j,i+1) if a in pos[k] and h in pos[k]]
                     if valid:

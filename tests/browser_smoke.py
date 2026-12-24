@@ -96,6 +96,41 @@ def test_shot_outcome_and_shooter(browser_page):
     assert second["outcome"] == "made" and second["actors"] == [] and "contact" not in second
 
 
+def test_rebound_steal_block_review_and_persistence(browser_page):
+    page = browser_page
+    expect(page.locator("#play")).to_be_enabled()
+    rebound = page.locator(".event").filter(has=page.locator(".tag.rebound"))
+    expect(rebound).to_contain_text("Defensive · #7")
+    rebound.locator(".jump").click()
+    expect(rebound.locator("small")).to_have_text("Possible")
+    expect(page.locator("#current")).to_contain_text("Defensive rebound?")
+    rebound.locator(".edit").click()
+    page.get_by_label("Rebound type").select_option("offensive")
+    page.get_by_label("Rebounder").select_option("6")
+    page.locator("#save-event").click()
+    for kind in ("steal","block"):
+        page.locator("#add").click()
+        page.locator("#kind").select_option(kind)
+        expect(page.locator("#side-label")).to_be_hidden()
+        page.get_by_role("combobox",name="Blocker" if kind=="block" else "Defender",exact=True).select_option("7")
+        if kind=="block":
+            page.get_by_label("Shooter").select_option("6")
+        else:
+            expect(page.locator("#partner-label")).to_be_hidden()
+        page.locator("#save-event").click()
+    page.reload()
+    expect(rebound).to_contain_text("Offensive · #6")
+    expect(rebound.locator("small")).to_have_text("Edited")
+    rebound.locator(".jump").click()
+    expect(page.locator("#current")).to_contain_text("Offensive rebound")
+    expect(page.locator("#current")).not_to_contain_text("?")
+    expect(page.locator(".jump").filter(has=page.locator(".tag.steal"))).to_contain_text("#7")
+    expect(page.locator(".jump").filter(has=page.locator(".tag.block"))).to_contain_text("#7 on #6")
+    saved = page.evaluate("JSON.parse(localStorage.getItem(localStorage.key(0))).events")
+    assert [(e['kind'],e['actors']) for e in saved if e['source']=='manual'] == [
+        ('rebound',[6]),('steal',[7]),('block',[7,6])]
+
+
 def test_corrections_and_recalibration(browser_page):
     page = browser_page
     expect(page.locator("#play")).to_be_enabled()

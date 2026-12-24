@@ -1,8 +1,29 @@
 # Highlight Clipboard — GPU PC handoff
 
-**23 December 2026 · Windows GPU checkpoint · Local film review**
+**24 December 2026 · Windows GPU checkpoint · Local film review**
 
-The goal is to turn one basketball clip into a synchronized, editable overhead X-and-O replay. The app suggests six actions — screens, cuts, passes, drives, handoffs and shots. See [research.md](research.md) for the original design and research.
+The goal is to turn one basketball clip into a synchronized, editable overhead X-and-O replay. The app suggests screens, cuts, passes, drives, handoffs, shots, rebounds, steals and blocks. See [research.md](research.md) for the original design and research.
+
+### Rebounds, steals and blocks
+
+On the sample, jump to **18.25 s** for a possible defensive rebound by #7 after #6 misses. These experimental events show **Possible** in the timeline and a question mark during playback. Use the pencil to correct the time, players and rebound type, or **Add action** to enter a missed play. Block lists the blocker first and the shooter second. Edits persist in the browser and JSON export. A manual timeline edit preserves the rest of the timeline, so check related plays after changing a shot outcome. Export edits before reanalyzing older uploads.
+
+[Detection rules](backend/defense.py) use existing 8 Hz tracks with no additional detector pass. Camera cuts and gaps over 0.25 s break the evidence.
+
+- Rebounds require repeated control near the basket within two seconds of a miss, a visible ricochet on an unclear shot or a possible block. The shooter's team determines offensive versus defensive. If the shooter is unknown, the rules use the selected offense or recent control.
+- Steals require a sustained change of team with nearby pressure or a visible interception path. The rules exclude recent shot and rim activity. A tracking error in a crowd can still look like a steal.
+- Blocks require an upward lift followed by a sharp change in ball direction within reach of an opponent. The broadcast view often hides contact between frames. Check the actual film before crediting a player.
+
+Run `python -m tools.defense_check --validation` with CUDA to reproduce the [BARD](https://huggingface.co/datasets/GabrieleGiudici/BARD) check. The first run downloads 30 clips from six games separate from the 32 development and 52 diagnostic clips. Subsequent runs reuse tracks under `data/bard/shot-check`. Each game contributes a block, an offensive rebound, a defensive rebound, a steal and a made-shot control. Captions can contain multiple events. Rebound side comes from comparing jersey colors after a miss.
+
+| Event | Clips with label | Matching clips | Extra clips without label |
+| --- | ---: | ---: | ---: |
+| Offensive rebound | 7 | 1 | 2 |
+| Defensive rebound | 7 | 3 | 1 |
+| Steal | 6 | 3 | 7 |
+| Block | 6 | 0 | 0 |
+
+The check counts each event type at most once per clip. It cannot verify player identity, timing or every play in the footage. All seven rebound suggestions occurred in labeled rebound clips, with three assigned to the wrong side. Review handoffs of control between nearby players and collect time-stamped ball and defender contact labels at higher frame rates before using these events for statistics.
 
 ### Expand the court
 
@@ -57,7 +78,7 @@ To refit on this PC, `python -m tools.train_continuity` stages `data/continuity.
 
 These results isolate identity recovery under ideal team and position inputs. They cannot establish broadcast accuracy. Correspondence still breaks down on fast pans, close-ups and long absences. The tracker deliberately starts fresh after camera cuts.
 
-**The local replay is working.** The original player and court models passed checksum verification and ran on the RTX 4070. The custom Mac detector is absent. The sample uses predictions from the same pipeline as uploaded clips. Automatic possession can now change within a camera shot. Check the timing and the selected team around turnovers. All six tags require review.
+**The local replay is working.** The original player and court models passed checksum verification and ran on the RTX 4070. The custom Mac detector is absent. The sample uses predictions from the same pipeline as uploaded clips. Automatic possession can now change within a camera shot. Check the timing and the selected team around turnovers. All tags require review.
 
 ## Moving the project
 
