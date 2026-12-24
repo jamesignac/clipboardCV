@@ -10,6 +10,9 @@ import httpx
 DATA = Path("data")
 COCO = "https://huggingface.co/datasets/koppolusameer/basketball-coco-player-detection/resolve/8a749d327d8bd09245cfd400d244cd0018441a2c/train/"
 GAMES = ("114086", "114099", "114169")
+TRAIN = ("114086", "114099", "114234", "114243")
+VALIDATION = ("178442", "179612")
+TEST = ("114169", "184439", "188630", "191313")
 MODELS = {
     "players": ("ortizeg/basketball-rfdetr-s-560/resolve/main/rfdetr_small_basketball_v2.onnx",
                 "d1301dd9f80770518ab0529f9490ee6b82d4efb33df6a914dd69a5031984d8a2"),
@@ -59,11 +62,12 @@ if __name__ == "__main__":
             download(f"models/{name}.onnx", "https://huggingface.co/" + url, digest)
     if "sample" in tasks:
         download(DATA / "test.mp4", "https://huggingface.co/nvidia/NVIDIA-NemotronLabs-AI-for-Media-Sports-Basketball/resolve/main/media/basketball-clip1.mp4")
-    if "actions" in tasks:
-        for game in GAMES:
+    if "actions" in tasks or "tactics" in tasks:
+        for game in (TRAIN + VALIDATION + TEST if "tactics" in tasks else GAMES):
             url = f"SkillCorner/opendata-basketball/main/data/matches/{game}/{game}"
             download(DATA / f"{game}.json", f"https://raw.githubusercontent.com/{url}_dynamic_events.json")
             download(DATA / f"{game}.gz", f"https://media.githubusercontent.com/media/{url}_tracking_data.jsonl.gz")
+    if "actions" in tasks:
         download(DATA / "cut-labels.zip", "https://journals.plos.org/plosone/article/file?type=supplementary&id=10.1371/journal.pone.0281467.s031")
     if "images" in tasks:
         download(DATA / "train.json", COCO + "_annotations.coco.json")

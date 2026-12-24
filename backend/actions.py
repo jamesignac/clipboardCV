@@ -4,22 +4,30 @@ from itertools import groupby
 from math import dist
 import json
 from pathlib import Path
+from .tactics import context, drives, screens, margin, models, peaks
+from .possession import assign
+from .shots import attempts
+from .defense import recoveries
 
 
 def infer(frames, offense=None, basket=None):
+    """Annotate automatic attacking teams and return events in playback order."""
     params = Path(__file__).resolve().parents[1] / "models/exchange.json"
-    threshold = json.loads(params.read_text())['handoff_feet'] if params.exists() else 5.
-    output=[]
-    for _,seq in groupby(frames,key=lambda f:f['shot']):
+    # Fitted on known exchanges and checked on full validation sequences.
+    threshold = json.loads(params.read_text())['handoff_feet'] if params.exists() else 7.
+    # A shot can span a possession change. Only a camera cut ends the evidence.
+    output=attempts(frames)
+    # Keep direct team changes available even when the coach locks the display.
+    assign(frames)
+    output.extend(recoveries(frames,output,offense,basket))
+    breaks = [e['contact'] if e['kind']=='shot' else e['start'] for e in output]
+    def segment(f):
+        return f['shot'], offense if offense is not None else f.get('offense')
+
+    for (_, active),seq in groupby(frames,key=segment):
         fs=list(seq)
-        pos=[{p['id']:p['xy'] for p in f['players'] if p['xy'] and not p.get('estimated')} for f in fs]
-        team={p['id']:p['team'] for f in fs for p in f['players']}
-        hands=[f.get('handler') for f in fs]
-        votes=Counter(team[h] for h in hands if h in team)
-        attacking=offense if offense is not None else votes.most_common(1)[0][0] if votes else None
-        xs=[xy[0] for frame in pos for xy in frame.values()]
-        side=basket or ('left' if sum(xs)<47*len(xs) else 'right')
-        rim=(5.25 if side=='left' else 88.75,25)
+        ctx = context(fs, active, basket)
+        pos, team, hands, attacking, rim = ctx
         times=[f['t'] for f in fs]
         last={}
         def emit(kind, i, j, actors, evidence):
@@ -33,12 +41,14 @@ def infer(frames, offense=None, basket=None):
         previous=None
         for h, indexes in groupby(range(len(fs)),key=lambda i:hands[i]):
             idx=list(indexes)
-            if h is None or len(idx)<2 or h not in team:
+            observed = [k for k in idx if not fs[k].get('inferred')]
+            if h is None or len(observed)<2 or h not in team:
                 continue
-            i=idx[0]
+            i=observed[0]
             if previous:
                 a,j=previous
-                if a!=h and team[a]==team[h]==attacking and times[i]-times[j]<=1.15:
+                if (a!=h and team[a]==team[h]==attacking and times[i]-times[j]<=1.15
+                        and not any(times[j]<t<=times[i] for t in breaks)):
                     mid=(i+j)//2
                     valid=[k for k in range(j,i+1) if a in pos[k] and h in pos[k]]
                     if valid:
@@ -47,9 +57,22 @@ def infer(frames, offense=None, basket=None):
                         if gap<55:
                             kind='handoff' if gap<=threshold else 'pass'
                             emit(kind,j,i,[a,h],f'Control changed with players {gap:.1f} ft apart')
-            previous=h,idx[-1]
+            previous=h,observed[-1]
+        if attacking is None:
+            continue
+        for kind, proposals in [('drive', drives), ('screen', screens)]:
+            model = models()[kind]
+            ranked = [(margin(model, c.features), c) for c in proposals(fs, *ctx)]
+            for c in peaks(ranked, fs, model['threshold']):
+                if kind == 'drive':
+                    evidence = f"Handler advanced {c.features['gain']:.1f} ft toward the rim"
+                else:
+                    label = 'On-ball' if c.features['on_ball'] >= 4 else 'Off-ball'
+                    evidence = f"{label} crossing with a defender {c.features['nearest']:.1f} ft away"
+                output.append(dict(kind=kind, start=times[c.start], end=times[c.end],
+                                   actors=list(c.actors), evidence=evidence, source='suggested'))
         for i,here in enumerate(pos):
-            if i<6 or attacking is None:
+            if i<6:
                 continue
             j=i-6
             if times[i]-times[j]>1.0:
@@ -65,25 +88,6 @@ def infer(frames, offense=None, basket=None):
                     continue
                 end=dist(here[actor],rim)
                 start=dist(pos[j][actor],rim)
-                if start-end>=6 and end<=17 and start>=11:
-                    if actor==handler and n>=5 and hands[i]==actor:
-                        emit('drive',j,i,[actor],f'Handler advanced {start-end:.1f} ft toward the rim')
-                    elif actor not in hands[j:i+1] and actor!=handler and end<=12:
-                        emit('cut',j,i,[actor],f'Off-ball run gained {start-end:.1f} ft toward the rim')
-                # A screener stays near a defender while a teammate moves past.
-                if actor==handler or dist(pos[j][actor],here[actor])>3:
-                    continue
-                mid=pos[i-3]
-                if actor not in mid:
-                    continue
-                for runner in mid.keys() & here.keys() & pos[j].keys():
-                    if team[runner]!=attacking or runner==actor:
-                        continue
-                    if dist(mid[actor],mid[runner])>6 or dist(pos[j][runner],here[runner])<4:
-                        continue
-                    if not any(team[d]!=attacking and dist(mid[d],mid[actor])<4.5
-                               and dist(mid[d],mid[runner])<6 for d in mid):
-                        continue
-                    label='On-ball' if runner==handler else 'Off-ball'
-                    emit('screen',j,i,[actor,runner],f'{label} crossing near a stationary teammate and defender')
+                if start-end>=6 and start>=11 and actor not in hands[j:i+1] and actor!=handler and end<=12:
+                    emit('cut',j,i,[actor],f'Off-ball run gained {start-end:.1f} ft toward the rim')
     return sorted(output,key=lambda e:e['start'])

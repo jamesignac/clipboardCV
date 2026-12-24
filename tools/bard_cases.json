@@ -1,0 +1,22 @@
+[
+  {"steal":"bkn-vs-det-0022400861/7.mp4","assist":"bkn-vs-det-0022400861/13.mp4","court":[[212,107,0,0],[119,182,0,17],[357,298,19,33]],"switch_s":null,"pass_s":null},
+  {"steal":"bos-vs-was-0022401217/22.mp4","assist":"bos-vs-was-0022401217/1.mp4","court":[[342,135,0,0],[246,200,0,17],[125,279,0,33],[532,231,19,17],[449,317,19,33]],"switch_s":null,"pass_s":null},
+  {"steal":"chi-vs-bos-0022400363/97.mp4","assist":"chi-vs-bos-0022400363/3.mp4","court":[[309,131,0,0],[230,199,0,17],[430,308,19,33]],"switch_s":null,"pass_s":null},
+  {"steal":"chi-vs-ind-0022400868/5.mp4","assist":"chi-vs-ind-0022400868/0.mp4","court":[[293,119,0,0],[209,170,0,17],[110,230,0,33],[448,189,19,17]],"switch_s":null,"pass_s":null},
+  {"steal":"chi-vs-tor-0022401223/4.mp4","assist":"chi-vs-tor-0022401223/1.mp4","court":[[258,216,75,17],[317,281,75,33],[511,195,94,17],[597,255,94,33]],"switch_s":1.5,"pass_s":3},
+  {"steal":"cle-vs-bkn-0022401224/3.mp4","assist":"cle-vs-bkn-0022401224/14.mp4","court":[[304,168,0,0],[239,217,0,17],[155,274,0,33]],"switch_s":3.5,"pass_s":2.25},
+  {"steal":"cle-vs-chi-0022400886/13.mp4","assist":"cle-vs-chi-0022400886/5.mp4","court":[[346,158,0,0],[204,268,0,33],[450,289,19,33]],"switch_s":9.5,"pass_s":4.25},
+  {"steal":"dal-vs-gsw-0022401228/26.mp4","assist":"dal-vs-gsw-0022401228/1.mp4","court":[[541,166,94,0],[741,303,94,33],[392,330,75,33]],"switch_s":null,"pass_s":4},
+  {"steal":"den-vs-bos-0022400866/15.mp4","assist":"den-vs-bos-0022400866/1.mp4","court":[[318,127,0,0],[251,190,0,17],[169,265,0,33],[498,211,19,17],[449,290,19,33]],"switch_s":5.5,"pass_s":3.75},
+  {"steal":"den-vs-por-0022400371/13.mp4","assist":"den-vs-por-0022400371/14.mp4","court":[[218,179,0,0],[134,229,0,17],[21,291,0,33],[392,246,19,17]],"switch_s":1.5,"pass_s":5.25},
+  {"steal":"den-vs-sac-0022401225/24.mp4","assist":"den-vs-sac-0022401225/5.mp4","court":[[460,160,94,0],[248,244,75,17],[319,320,75,33],[648,292,94,33]],"switch_s":4,"pass_s":4.25},
+  {"steal":"det-vs-gsw-0022400919/20.mp4","assist":"det-vs-gsw-0022400919/1.mp4","court":[[227,140,0,0],[32,280,0,33],[445,222,19,17],[379,301,19,33]],"switch_s":null,"pass_s":4.75},
+  {"steal":"det-vs-lac-0022400898/23.mp4","switch_s":4.5},
+  {"steal":"det-vs-por-0022400926/15.mp4","switch_s":5.25},
+  {"steal":"gsw-vs-bkn-0022400901/2.mp4","switch_s":8},
+  {"steal":"gsw-vs-mem-0022400366/3.mp4","switch_s":6.5},
+  {"steal":"gsw-vs-nyk-0022400885/7.mp4","switch_s":5.25},
+  {"steal":"gsw-vs-phi-0022400864/8.mp4","switch_s":3.5},
+  {"steal":"hou-vs-okc-0022400879/2.mp4","switch_s":5.25},
+  {"steal":"lac-vs-dal-0022400368/15.mp4","switch_s":null}
+]
