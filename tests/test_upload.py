@@ -7,6 +7,18 @@ import pytest
 from backend import main
 
 
+def test_web_assets_revalidate_on_reload():
+    async def check():
+        transport = httpx.ASGITransport(app=main.app)
+        async with httpx.AsyncClient(transport=transport,base_url="http://testserver") as client:
+            for url in ("/", "/style.css?v=2", "/app.js?v=2", "/ui.js?v=2"):
+                first = await client.get(url)
+                assert first.status_code == 200 and first.headers["cache-control"] == "no-cache"
+                cached = await client.get(url,headers={"If-None-Match":first.headers["etag"]})
+                assert cached.status_code == 304 and cached.headers["cache-control"] == "no-cache"
+    asyncio.run(check())
+
+
 @pytest.fixture
 def worker(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "ROOT", tmp_path)

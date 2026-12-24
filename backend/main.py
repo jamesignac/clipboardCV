@@ -164,4 +164,12 @@ def review(data:Review):
     return dict(frames=frames,events=infer(frames,data.offense,data.basket))
 
 
-app.mount('/',StaticFiles(directory=ROOT/'web',html=True),name='web')
+class WebFiles(StaticFiles):
+    async def get_response(self, path, scope):
+        # Revalidate HTML, styles and modules together. Unchanged assets keep their ETags.
+        response = await super().get_response(path, scope)
+        response.headers['Cache-Control'] = 'no-cache'
+        return response
+
+
+app.mount('/',WebFiles(directory=ROOT/'web',html=True),name='web')

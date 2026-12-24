@@ -5,8 +5,19 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Highlight Clipboard · Film room</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/style.css">
-  <script type="module" src="/app.js"></script>
+  <link rel="stylesheet" href="/style.css?v=2">
+  <!-- Move the whole module graph off the previously cached, unversioned URLs. -->
+  <script type="importmap">
+    {"imports":{
+      "/ui.js":"/ui.js?v=2",
+      "/court.js":"/court.js?v=2",
+      "/events.js":"/events.js?v=2",
+      "/paths.js":"/paths.js?v=2",
+      "/laser.js":"/laser.js?v=2",
+      "/calibrate.js":"/calibrate.js?v=2"
+    }}
+  </script>
+  <script type="module" src="/app.js?v=2"></script>
 </head>
 <body>
 <header>

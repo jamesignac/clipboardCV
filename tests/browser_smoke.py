@@ -231,6 +231,18 @@ def seek_film(page, seconds):
     page.locator("#seek").evaluate("(s,t)=>{s.value=t;s.dispatchEvent(new Event('input'))}", seconds)
 
 
+def test_split_court_and_laser_each_fill_the_entire_panel(browser_page):
+    page = browser_page
+    page.set_viewport_size({"width":1476,"height":920})
+    expect(page.locator("#play")).to_be_enabled()
+    panel = page.locator(".stage.court").bounding_box()
+    assert panel["height"] == pytest.approx(page.locator(".stage.film").bounding_box()["height"],abs=1)
+    for layer in ("#board","#laser-layer"):
+        assert page.locator(layer).bounding_box() == pytest.approx(panel,abs=.1)
+    assert page.locator("#expand path").evaluate("p=>p.getTotalLength()") > 0
+    expect(page.locator(".pass-key")).to_be_visible()
+
+
 def test_court_fills_window_and_laser_stays_aligned(browser_page):
     page = browser_page
     expect(page.locator("#play")).to_be_enabled()
