@@ -1,5 +1,5 @@
 import {$, film, icon, options, clock, capitalize, notice, request, upload, saveFile, shotOffense} from './ui.js'
-import {frameAt, initCourt} from './court.js'
+import {frameAt, initCourt, shotPulse, shotResultTime} from './court.js'
 import {timeline} from './events.js'
 import {setupCalibration} from './calibrate.js'
 import {setupLaser} from './laser.js'
@@ -34,19 +34,22 @@ function render(force=false) {
     index = current
     inspect(doc.frames[index])
   }
-  const events = [], screens = new Map()
+  const events = [], screens = new Map(), pulses = new Map()
   const showPass = $('trails').checked
   let paths = ''
   for (const {row,event,screen,pass,tentative} of entries) {
+    // Keep the result text visible while the ring fades past the end of a shot.
+    const pulse = event.kind === 'shot' && shotPulse(doc.frames,index,event,time)
+    if (pulse) pulses.set(event.actors[0],pulse)
     const active = time >= event.start && (pass ? time < pass.end : time <= event.end)
       && (!screen || screen.shot === doc.frames[index].shot)
     row.classList.toggle('live',active)
-    if (!active) continue
+    if (!active && !pulse) continue
     if (showPass && pass) paths += pass.draw(time)
     const label = event.kind === 'rebound' ? capitalize(event.side ?? 'unknown')+' rebound' :
       screen ? 'Screen · '+screen.label : capitalize(event.kind)
     events.push(tentative ? label+'?' : label)
-    if (event.kind === 'shot' && time >= (event.contact ?? event.start)) {
+    if (event.kind === 'shot' && time >= shotResultTime(event)) {
       events.push(capitalize(event.outcome ?? 'unknown'))
     }
     if (screen) screens.set(event.actors[0],screen)
@@ -57,7 +60,7 @@ function render(force=false) {
   $('seek').value = time
   $('seek').style.setProperty('--pct', (100*time/film.duration)+'%')
   const gaps = $('last-seen').checked ? $('gap-mode').value : 'off'
-  paint(doc,time,index,selected,paths,$('labels').checked,screens,gaps)
+  paint(doc,time,index,selected,paths,$('labels').checked,screens,gaps,pulses)
 }
 function seek(time) {
   if (loading || !Number.isFinite(film.duration)) return

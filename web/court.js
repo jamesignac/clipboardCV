@@ -80,7 +80,27 @@ export function screenFacing(frames, event) {
   return {angle, label, offset, shot:start.shot}
 }
 
-function screenSymbol({angle,offset}, id, color) {
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+
+export const shotResultTime = event => event.contact ?? event.end
+
+// Use the film clock so a paused frame, seek and SVG export agree.
+export function shotPulse(frames, index, event, time) {
+  const age = time - event.start
+  const sinceResult = time - shotResultTime(event)
+  if (age < 0 || sinceResult >= .72 || !event.actors[0] ||
+      frames[frameAt(frames,event.start)].shot !== frames[index].shot) return ''
+  const color = sinceResult < 0 ? 'white' : event.outcome === 'made' ? '#008747' :
+    event.outcome === 'missed' ? '#dc2626' : 'white'
+  const finish = Math.max(0,sinceResult / .72)
+  const radius = reducedMotion.matches ? 3 : 1.05 + 2.6 * (1 - Math.exp(-3.3 * age)) + 1.1 * finish
+  return `<g class="shot-pulse" pointer-events="none" fill="none" stroke="${color}" opacity="${1-finish**2}">
+    <circle r="${radius}" stroke-width=".85" opacity=".24"/>
+    <circle r="${radius}" stroke-width=".4"/>
+  </g>`
+}
+
+function screenSymbol({angle,offset}, id, color, pulse) {
   const known = Number.isFinite(angle)
   const path = 'M.65 -2.05V2.05M.65 0H-2'
   return `${known ? `<g class="screen-mark" transform="rotate(${angle})" stroke-linecap="round">
@@ -89,20 +109,22 @@ function screenSymbol({angle,offset}, id, color) {
     </g>` : ''}
     <g transform="translate(${offset.join(' ')})">
       <circle r="1.45" stroke="white" stroke-width=".24" fill="${known ? color : '#6f3385'}"/>
+      ${pulse}
       <text y=".6" font-family="Arial,sans-serif" font-size="1.8" font-weight="700" text-anchor="middle" fill="white">${id}</text>
     </g>`
 }
 
-function playerSymbol(id, attacking, color) {
+function playerSymbol(id, attacking, color, pulse) {
   return `${attacking ? `<circle r="1.72" stroke="white" stroke-width=".22" fill="${color}"/>` :
       `<path stroke-linecap="round" stroke="white" stroke-width="1.65" d="M-1.16-1.16l2.32 2.32m0-2.32l-2.32 2.32"/>
        <path stroke-linecap="round" stroke="${color}" stroke-width="1.2" d="M-1.16-1.16l2.32 2.32m0-2.32l-2.32 2.32"/>`}
+    ${pulse}
     <text x="${attacking ? 0 : 1.95}" y="${attacking ? .65 : -1.45}" font-family="Arial,sans-serif"
       font-weight="700" font-size="1.95" text-anchor="middle" fill="${attacking?'white':'#761d20'}"
       stroke="#fff2da" stroke-width="${attacking?0:.48}" paint-order="stroke">${id}</text>`
 }
 
-function marker(p, xy, offense, handler, inferred, selected, screen) {
+function marker(p, xy, offense, handler, inferred, selected, screen, pulse) {
   const attacking = p.team === offense
   const ring = handler === p.id
   const color = attacking ? blue : red
@@ -110,11 +132,11 @@ function marker(p, xy, offense, handler, inferred, selected, screen) {
     <title>Track ${p.id}${ring ? ' · handler' : ''}${screen ? ' · Screen · '+screen.label : ''}</title>
     ${selected === p.id ? '<circle r="2.7" stroke="#152637" stroke-width=".3" fill="none" stroke-dasharray=".55 .45"/>' : ''}
     ${ring ? `<circle r="2.2" stroke="#ee7900" stroke-width=".5" fill="none" stroke-dasharray="${inferred ? '.8 .35':'none'}"/>` : ''}
-    ${screen ? screenSymbol(screen,p.id,color) : playerSymbol(p.id,attacking,color)}</g>`
+    ${screen ? screenSymbol(screen,p.id,color,pulse) : playerSymbol(p.id,attacking,color,pulse)}</g>`
 }
 
 // Missing markers are display-only. Rebuild from film time even when stepping backward.
-function missingMarkers(frames, index, offense, mode, blend, mix) {
+function missingMarkers(frames, index, offense, mode, blend, mix, pulses) {
   const frame = frames[index]
   const mapped = frame.players.filter(p => p.xy)
   if (mode === 'off' || mapped.length >= 10 || offense == null) return {svg:'',summary:''}
@@ -157,6 +179,7 @@ function missingMarkers(frames, index, offense, mode, blend, mix) {
       ${dx || dy ? `<path d="M0 0L${dx} ${dy}" stroke="${color}" stroke-width=".25"/>` : ''}
       <g transform="translate(${dx} ${dy})">
       <circle r="1.85" fill="#fff8ed" stroke="${color}" stroke-width=".32" stroke-dasharray=".85 .6"/>
+      ${pulses.get(p.id) ?? ''}
       <text y=".65" fill="${color}" font-family="Arial,sans-serif" font-size="1.95" font-weight="700" text-anchor="middle">${p.id}</text>
       <text y="${ageY}" fill="#172436" stroke="#fff8ed" stroke-width=".52" paint-order="stroke" font-family="Arial,sans-serif"
         font-size="1.6" font-weight="700" text-anchor="middle">${prediction?'≈ ':''}${age.toFixed(1)}s</text></g></g>`)
@@ -170,7 +193,7 @@ export function initCourt(board, overlay) {
   board.insertAdjacentHTML('beforeend','<g id="paths" pointer-events="none"></g><g id="markers"></g>')
   const paths = board.querySelector('#paths'), markers = board.querySelector('#markers')
   let last, lastPaths
-  return ({frames, offense}, time, index, selected, lines, labels, screens, mode) => {
+  return ({frames, offense}, time, index, selected, lines, labels, screens, mode, pulses) => {
     const f = frames[index], next = frames[index+1]
     const blend = next && next.shot === f.shot ? (time-f.t)/(next.t-f.t) : 0
     const elements = [], setters = [], tags = []
@@ -181,7 +204,7 @@ export function initCourt(board, overlay) {
       if (p.xy) {
         const xy = mix(p.xy, q?.xy)
         const screen = screens.get(p.id)
-        const symbol = marker(p,xy,team,f.handler,f.inferred,selected,screen)
+        const symbol = marker(p,xy,team,f.handler,f.inferred,selected,screen,pulses.get(p.id) ?? '')
         if (screen) setters.push(symbol)
         else elements.push(symbol)
       }
@@ -196,7 +219,7 @@ export function initCourt(board, overlay) {
       lastPaths = lines
     }
     overlay.innerHTML = tags.join('')
-    const missing = missingMarkers(frames,index,team,mode,blend,mix)
+    const missing = missingMarkers(frames,index,team,mode,blend,mix,pulses)
     if (last !== f) {
       document.querySelector('#missing').hidden = !!f.matrix
       last = f

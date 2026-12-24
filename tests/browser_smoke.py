@@ -266,6 +266,65 @@ def seek_film(page, seconds):
     page.locator("#seek").evaluate("(s,t)=>{s.value=t;s.dispatchEvent(new Event('input'))}", seconds)
 
 
+def test_shot_pulse_follows_release_result_and_rewind(browser_page):
+    page = browser_page
+    expect(page.locator("#play")).to_be_enabled()
+    pulse = page.locator("#markers [data-id='6'] .shot-pulse")
+    seek_film(page,15.75)
+    expect(pulse).to_have_count(0)
+    page.locator(".jump").filter(has=page.locator(".tag.shot")).click()
+    expect(pulse).to_have_attribute("stroke","white")
+    radius = pulse.locator("circle").last
+    assert 0 < float(radius.get_attribute("r")) < 1.72
+    seek_film(page,16.5)
+    grown = float(radius.get_attribute("r"))
+    assert grown > 1.72
+    expect(page.locator(".shot-pulse")).to_have_count(1)
+    seek_film(page,17.5)
+    expect(pulse).to_have_attribute("stroke","#dc2626")
+    seek_film(page,18)
+    assert 0 < float(pulse.get_attribute("opacity")) < 1
+    expect(page.locator("#current")).to_contain_text("Missed")
+    seek_film(page,18.25)
+    expect(pulse).to_have_count(0)
+    seek_film(page,16.5)
+    expect(pulse).to_have_attribute("stroke","white")
+    assert float(radius.get_attribute("r")) == pytest.approx(grown)
+    seek_film(page,17.5)
+    edit = page.locator(".event").filter(has=page.locator(".tag.shot")).locator(".edit")
+    for outcome,color in (("made","#008747"),("unknown","white")):
+        edit.click()
+        page.get_by_label("Outcome").select_option(outcome)
+        page.locator("#save-event").click()
+        expect(pulse).to_have_attribute("stroke",color)
+
+
+def test_manual_shot_pulse_uses_end_and_stops_at_cut(browser_page):
+    page = browser_page
+    frames = [dict(t=i/8,shot=int(i>=6),offense=0,players=[dict(id=1,team=0,xy=[20+i,20])])
+              for i in range(12)]
+    events = [dict(kind="shot",start=0,end=.5,actors=[1],outcome="made",source="manual"),
+              dict(kind="shot",start=.75,end=1,actors=[],outcome="missed",source="manual")]
+    page.route("**/api/sample/tracks.json",lambda route: route.fulfill(json={"frames":frames,"events":events}))
+    page.reload()
+    expect(page.locator("#play")).to_be_enabled()
+    pulse = page.locator(".shot-pulse")
+    seek_film(page,.25)
+    expect(pulse).to_have_attribute("stroke","white")
+    expect(page.locator("#current")).to_have_text("Shot")
+    seek_film(page,.5)
+    expect(pulse).to_have_attribute("stroke","#008747")
+    expect(page.locator("#current")).to_contain_text("Made")
+    seek_film(page,.75)
+    expect(pulse).to_have_count(0)
+    page.emulate_media(reduced_motion="reduce")
+    seek_film(page,.125)
+    radius = pulse.locator("circle").last.get_attribute("r")
+    seek_film(page,.625)
+    expect(pulse.locator("circle").last).to_have_attribute("r",radius)
+    expect(pulse).to_have_attribute("stroke","#008747")
+
+
 def test_split_court_and_laser_each_fill_the_entire_panel(browser_page):
     page = browser_page
     page.set_viewport_size({"width":1476,"height":920})

@@ -41,6 +41,8 @@ On the sample, try 9.625 seconds for a pass, 11 seconds for the screen and 14.5 
 
 ### Shot review
 
+At release a white ring grows outward from inside the shooter's marker. It turns green for a make or red for a miss at estimated rim contact, then fades over 0.72 seconds. Unknown results stay white. Shots without a contact timestamp use the action end time. Assign a shooter to see the ring. The effect follows film time and stops at camera cuts. Reduced motion keeps the radius fixed.
+
 Select a **Shot** row to jump to the estimated release or shortly before the rim approach if the shooter is unclear. The timeline shows **Made**, **Missed** or **Unknown**. Use the pencil to correct the shooter and outcome, or choose **Add action → Shot** for a missed detection. Corrections persist in the browser and JSON export. Export edits before reanalyzing an older upload. To update an older sample, run `python -m tools.sample` with the server stopped, then restart. On the rebuilt NVIDIA sample, track #6 releases at 15.875 s and the ball bounces away near 17.5 s.
 
 [Shot inference](backend/shots.py) uses the existing full-frame RF-DETR pass. At 8 Hz, `rim_ball` stores the ball center relative to the hoop in rim widths and the ball confidence. It checks for approach, a drop near the center followed by further descent, or a rebound away. A possession switch can occur during a shot. Camera cuts and time gaps break the trajectory. The shooter needs repeated observed control and a visible lift. A blank shooter is valid. The frame field `shot` remains the camera segment ID. The action has `kind: "shot"`, an estimated `contact` time and an `outcome`.
