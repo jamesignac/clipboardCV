@@ -227,6 +227,97 @@ def test_screen_unknown_direction_and_camera_cut(browser_page):
     expect(page.locator("#markers [data-id='1'] path[stroke='#bc302e']")).to_have_count(1)
 
 
+def seek_film(page, seconds):
+    page.locator("#seek").evaluate("(s,t)=>{s.value=t;s.dispatchEvent(new Event('input'))}", seconds)
+
+
+def test_pass_trace_ends_at_catch_and_supports_scrubbing(browser_page):
+    page = browser_page
+    expect(page.locator("#play")).to_be_enabled()
+    trace = page.locator("#paths .pass-path")
+    seek_film(page,9.25)
+    expect(trace).to_have_count(0)
+    seek_film(page,9.375)
+    expect(trace).to_have_count(1)
+    endpoints = trace.locator("polyline").last.get_attribute("points")
+    seek_film(page,9.75)
+    expect(trace.locator("polyline").last).to_have_attribute("points",endpoints)
+    seek_film(page,9.875)
+    expect(trace).to_have_count(0)
+    seek_film(page,13.875)
+    page.locator("#speed").select_option(index=1)
+    page.locator("#play").click()
+    expect(trace).to_have_count(1)
+    expect(trace).to_have_count(0)
+    page.locator("#play").click()
+    assert page.locator("video").evaluate("v=>v.currentTime") >= 15
+    seek_film(page,1.2)
+    expect(trace).to_have_count(1)
+    page.locator("#trails").uncheck()
+    expect(page.locator("#paths > *")).to_have_count(0)
+    page.locator("#trails").check()
+    expect(trace).to_have_count(1)
+    page.locator("#export").click()
+    with page.expect_download() as download:
+        page.locator("#svg-export").click()
+    svg = download.value.path().read_text(encoding="utf-8")
+    assert 'class="pass-path"' in svg and 'stroke-dasharray' in svg
+
+
+def test_movement_paths_follow_only_meaningful_offensive_runs(browser_page):
+    page = browser_page
+    frames = [dict(t=i/8, shot=int(i>=12), offense=0 if i<10 else 1, matrix=[1], players=[
+        dict(id=1,team=0,xy=[20,20]), dict(id=2,team=0,xy=[20+i*.5,25]),
+        dict(id=3,team=0,xy=[40+i*1.5,18+min(i,4)]), dict(id=4,team=1,xy=[50-i*2,15]),
+        dict(id=5,team=0,xy=[30+i%2,38]), dict(id=6,team=0,xy=[60+i*2,25],estimated=True)])
+        for i in range(16)]
+    events = [dict(kind="screen", start=.25, end=.875, actors=[1,2], source="manual"),
+              dict(kind="pass", start=1, end=1.625, actors=[2,3], source="manual")]
+    page.route("**/api/sample/tracks.json",lambda route: route.fulfill(json={"frames":frames,"events":events}))
+    page.reload()
+    expect(page.locator("#play")).to_be_enabled()
+    seek_film(page,.5)
+    moves = page.locator("#paths .movement-path")
+    expect(moves).to_have_count(2)
+    expect(page.locator("#paths [data-track='2']")).to_have_count(1)
+    run = page.locator("#paths [data-track='3'] polyline").last
+    points = run.evaluate("p=>Array.from(p.points, q=>[q.x,q.y])")
+    assert [46,22] in points and points[0][0] < 46 < points[-1][0]
+    page.locator("#events .edit").first.click()
+    page.locator("#remove").click()
+    expect(moves).to_have_count(1)
+    page.locator("#undo").click()
+    expect(moves).to_have_count(2)
+    seek_film(page,1.125)
+    expect(page.locator("#paths .pass-path")).to_have_count(0)
+    seek_film(page,1.25)
+    expect(moves).to_have_count(0)
+    seek_film(page,1.5)
+    expect(moves).to_have_count(0)
+
+
+def test_paths_break_at_gaps_and_manual_pass_uses_edited_times(browser_page):
+    page = browser_page
+    frames = [dict(t=i/8,shot=int(i>=7),offense=0,matrix=[1],handler=2,players=[
+        dict(id=1,team=0,xy=[10+i,20]),
+        dict(id=2,team=0,xy=[40,10+i]),
+        dict(id=3,team=0,xy=None if i==3 else [20+i*2,25]),
+        dict(id=4,team=0,xy=[15+i if i<3 else 50+i,30])]) for i in range(12)]
+    events = [dict(kind="pass",start=.0625,end=.5625,actors=[1,2],source="manual"),
+              dict(kind="pass",start=.75,end=1.25,actors=[1,2],source="manual")]
+    page.route("**/api/sample/tracks.json",lambda route: route.fulfill(json={"frames":frames,"events":events}))
+    page.reload()
+    expect(page.locator("#play")).to_be_enabled()
+    seek_film(page,.25)
+    line = page.locator("#paths .pass-path polyline").last
+    expect(line).to_have_attribute("points","10.5,20 40,14.5")
+    expect(page.locator("#paths .movement-path")).to_have_count(0)
+    seek_film(page,.625)
+    expect(line).to_have_count(0)
+    seek_film(page,.75)
+    expect(page.locator("#paths > *")).to_have_count(0)
+
+
 def test_last_seen_is_display_only_and_expires(browser_page):
     page = browser_page
     frames = [dict(t=i/8, shot=int(i>=33), offense=0, matrix=[1],

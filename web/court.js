@@ -168,13 +168,13 @@ function missingMarkers(frames, index, offense, mode, blend, mix) {
 
 export function initCourt(board, overlay) {
   drawFloor(board, 'wood')
-  board.insertAdjacentHTML('beforeend','<g id="paths"></g><g id="markers"></g>')
+  board.insertAdjacentHTML('beforeend','<g id="paths" pointer-events="none"></g><g id="markers"></g>')
   const paths = board.querySelector('#paths'), markers = board.querySelector('#markers')
-  let last
-  return ({frames, offense}, time, index, selected, trails, labels, screens, mode) => {
+  let last, lastPaths
+  return ({frames, offense}, time, index, selected, lines, labels, screens, mode) => {
     const f = frames[index], next = frames[index+1]
     const blend = next && next.shot === f.shot ? (time-f.t)/(next.t-f.t) : 0
-    const elements = [], setters = [], lines = [], tags = []
+    const elements = [], setters = [], tags = []
     const mix = (a,b) => b && blend ? a.map((v,i) => v+(b[i]-v)*blend) : a
     const team = offense ?? f.offense
     for (const p of f.players) {
@@ -185,16 +185,6 @@ export function initCourt(board, overlay) {
         const symbol = marker(p,xy,team,f.handler,f.inferred,selected,screen)
         if (screen) setters.push(symbol)
         else elements.push(symbol)
-        if (trails) {
-          const points = [xy]
-          for (let j = index - 1; j >= 0 && f.t - frames[j].t <= .875; j--) {
-            if (frames[j].shot !== f.shot) break
-            const pos = frames[j].players.find(x => x.id === p.id)?.xy
-            if (!pos) break
-            points.push(pos)
-          }
-          if (points.length > 1) lines.push(`<polyline points="${points.join(' ')}" fill="none" stroke="${p.team===team?blue:red}" stroke-width=".4" stroke-linecap="round" opacity=".55"/>`)
-        }
       }
       if (p.box && labels) {
         const [x,y,r] = mix(p.box,q?.box)
@@ -202,7 +192,10 @@ export function initCourt(board, overlay) {
       }
     }
     elements.push(...setters)
-    paths.innerHTML = lines.join('')
+    if (lastPaths !== lines) {
+      paths.innerHTML = lines
+      lastPaths = lines
+    }
     overlay.innerHTML = tags.join('')
     const missing = missingMarkers(frames,index,team,mode,blend,mix)
     if (last !== f) {

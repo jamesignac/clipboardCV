@@ -4,6 +4,14 @@
 
 The goal is to turn one basketball clip into a synchronized, editable overhead X-and-O replay. The app suggests six actions — screens, cuts, passes, drives, handoffs and shots. See [research.md](research.md) for the original design and research.
 
+### Court paths
+
+**Paths** is on by default. Orange dots connect the passer at release to the receiver at the catch. The moving orange dot estimates flight between those two positions. Suggested passes clear at the first directly observed receiver control or the event end, whichever comes first. Edited passes use the times you set. The path requires mapped endpoints on the same team and stays within a single camera segment and possession.
+
+Blue dots follow observed offensive runs, showing up to 1.25 seconds behind and one second ahead of the circle. The [path rules](web/paths.js) look for at least eight feet of displacement within 1.25 seconds, reduced to 3.5 feet for a screen user, cutter or driver during a tagged action. They filter jitter and break at tracking jumps, missing observations, team changes and camera cuts. These display rules use reviewed tracks and events. They add no model calls. SVG exports include the paths visible at the selected time.
+
+On the sample, try 9.625 seconds for both paths, 11 seconds for the screen and 14.5 seconds for the cross-court pass. The last pass clears at 15 seconds.
+
 ### Shot review
 
 Select a **Shot** row to jump to the estimated release or shortly before the rim approach if the shooter is unclear. The timeline shows **Made**, **Missed** or **Unknown**. Use the pencil to correct the shooter and outcome, or choose **Add action → Shot** for a missed detection. Corrections persist in the browser and JSON export. Export edits before reanalyzing an older upload. To update an older sample, run `python -m tools.sample` with the server stopped, then restart. On the rebuilt NVIDIA sample, track #6 releases at 15.875 s and the ball bounces away near 17.5 s.

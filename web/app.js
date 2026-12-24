@@ -1,11 +1,12 @@
 import {$, film, icon, options, clock, capitalize, notice, request, upload, saveFile, shotOffense} from './ui.js'
 import {frameAt, initCourt} from './court.js'
 import {timeline} from './events.js'
+import {movementPaths} from './paths.js'
 import {setupCalibration} from './calibrate.js'
 
 const paint = initCourt($('board'), $('labels-layer'))
 let doc, original, selected, index = -1, url, key, previous = [], busy = false
-let animation, loading = false, entries = []
+let animation, loading = false, entries = [], routes = []
 
 function inspect(frame) {
   $('offense').options[0].textContent = frame.offense == null ? 'Auto · Unknown' :
@@ -33,10 +34,14 @@ function render(force=false) {
     inspect(doc.frames[index])
   }
   const events = [], screens = new Map()
-  for (const {row,event,screen} of entries) {
-    const active = time >= event.start && time <= event.end && (!screen || screen.shot === doc.frames[index].shot)
+  const showPaths = $('trails').checked
+  let paths = showPaths ? routes[index] : ''
+  for (const {row,event,screen,pass} of entries) {
+    const active = time >= event.start && (pass ? time < pass.end : time <= event.end)
+      && (!screen || screen.shot === doc.frames[index].shot)
     row.classList.toggle('live',active)
     if (!active) continue
+    if (showPaths && pass) paths += pass.draw(time)
     events.push(screen ? 'Screen · '+screen.label : capitalize(event.kind))
     if (event.kind === 'shot' && time >= (event.contact ?? event.start)) {
       events.push(capitalize(event.outcome ?? 'unknown'))
@@ -49,7 +54,7 @@ function render(force=false) {
   $('seek').value = time
   $('seek').style.setProperty('--pct', (100*time/film.duration)+'%')
   const gaps = $('last-seen').checked ? $('gap-mode').value : 'off'
-  paint(doc,time,index,selected,$('trails').checked,$('labels').checked,screens,gaps)
+  paint(doc,time,index,selected,paths,$('labels').checked,screens,gaps)
 }
 function seek(time) {
   if (loading || !Number.isFinite(film.duration)) return
@@ -99,6 +104,7 @@ function refresh() {
   $('basket').value = doc.basket ?? ''
   $('undo').disabled = !previous.length
   entries = timeline(doc,seek,update)
+  routes = movementPaths(doc)
   render(true)
 }
 function update(next, remember=true) {

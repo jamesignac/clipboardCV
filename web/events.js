@@ -1,5 +1,6 @@
 import {$, clock, capitalize, film, icon, options} from './ui.js'
 import {directions, screenFacing} from './court.js'
+import {passTrace} from './paths.js'
 
 export function timeline(doc, seek, update) {
   const list = $('events'), ticks = $('ticks')
@@ -18,7 +19,8 @@ export function timeline(doc, seek, update) {
     const arrow = screen && Number.isFinite(screen.angle) ? ' '+screen.label[0] : ''
     const outcome = event.kind === 'shot' ? capitalize(event.outcome ?? 'unknown') : ''
     const players = event.actors.map(id=>'#'+id).join(screen ? ' for ' : ' → ')
-    entries.push({row,event,screen})
+    const pass = event.kind === 'pass' ? passTrace(doc,event) : null
+    entries.push({row,event,screen,pass})
     row.innerHTML = `<button class="jump"><span class="clock">${clock(event.start)}</span>
       <span class="tag ${event.kind}">${type}${arrow}</span>
       <span>${[outcome,players].filter(Boolean).join(' · ')}</span>
